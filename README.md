@@ -1,25 +1,28 @@
 # SatEqCompL
 
-EQ + saturador + limitador con soft clip + stereo width. Plugin VST3 (y AAX opcional) hecho con JUCE y CMake, para Windows.
+Plugin VST3 para Windows con **EQ de 4 bandas**, **saturador**, **limitador con soft clip** y **ancho estéreo**, todo en una sola interfaz. Por **DMIND**.
 
-Estado: **etapa 1** (plugin vacio que compila).
+> Versión de prueba, 100% funcional en Windows.
 
 ## Descargar
-Ve a la pestana **Actions**, abre la ultima ejecucion y descarga el artefacto `SatEqCompL-win-vst3`.
-Cuando exista un tag `vX.Y.Z`, el `.zip` aparece en **Releases**.
+1. Entra a la sección **Releases** de este repositorio (columna derecha de la página principal).
+2. En la última versión, baja hasta **Assets** y descarga **SatEqCompL-Setup.exe**.
 
-## Instalar el VST3
-Copia la carpeta `SatEqCompL.vst3` a:
+## Instalar
+1. Cierra tu DAW.
+2. Ejecuta **SatEqCompL-Setup.exe** y sigue los pasos.
+3. Si Windows muestra "Windows protegió su PC", pulsa **Más información** y luego **Ejecutar de todas formas**. Aparece porque el instalador aún no tiene firma digital.
+4. Abre tu DAW y reescanea los plugins. En FL Studio: **Plugin Manager > Find plugins**.
 
-    C:\Program Files\Common Files\VST3
+## Desinstalar
+Ve a **Configuración > Aplicaciones**, busca SatEqCompL y pulsa **Desinstalar**.
 
-Luego reescanea plugins en tu DAW.
+## Requisitos
+- Windows de 64 bits.
+- Un DAW compatible con VST3 (probado en FL Studio).
 
-## Compilar en tu PC
-Necesitas: Visual Studio 2022 (carga "Desarrollo de escritorio con C++"), CMake y Git.
+## ¿Lo necesitas en AAX?
+Hoy está disponible solo en VST3. Si te interesa en AAX para Pro Tools, abre un **Issue** en este repositorio (pestaña **Issues > New issue**) con el título "Solicitud AAX".
 
-    cmake -B build -G "Visual Studio 17 2022" -A x64
-    cmake --build build --config Release
-
-## AAX
-Solo se compila si defines la variable `AAX_SDK_PATH` apuntando al SDK de Avid. El SDK y las credenciales nunca se suben al repo. La firma PACE se hace aparte, en tu PC con iLok.
+---
+Prod. DMIND
