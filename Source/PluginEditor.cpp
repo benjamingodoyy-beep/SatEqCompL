@@ -10,6 +10,16 @@ namespace
     const juce::Colour dimColour   (0xff6f7d8f);
     const juce::Colour plotColour  (0xff0b1018);
 
+    void paintPanelBackground (juce::Graphics& g, juce::Rectangle<float> r)
+    {
+        juce::ColourGradient grad (juce::Colour (0xff1d2533), 0.0f, r.getY(),
+                                   juce::Colour (0xff10151d), 0.0f, r.getBottom(), false);
+        g.setGradientFill (grad);
+        g.fillRoundedRectangle (r, 8.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.04f));
+        g.drawRoundedRectangle (r.reduced (1.5f), 7.0f, 1.0f);
+    }
+
     float meterY (float db, juce::Rectangle<float> r)
     {
         static const float dbs[] = { 0.0f, -3.0f, -6.0f, -12.0f, -16.0f, -24.0f, -32.0f, -40.0f, -48.0f, -60.0f };
@@ -50,28 +60,56 @@ void SatLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int widt
     const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
     const auto centre = bounds.getCentre();
     const float angle = startAngle + pos * (endAngle - startAngle);
+    const float arcR = radius - 2.0f;
 
     juce::Path track;
-    track.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, startAngle, endAngle, true);
-    g.setColour (juce::Colour (0xff223040));
+    track.addCentredArc (centre.x, centre.y, arcR, arcR, 0.0f, startAngle, endAngle, true);
+    g.setColour (juce::Colour (0xff0a0e14));
+    g.strokePath (track, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (juce::Colour (0xff222d3b));
     g.strokePath (track, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    juce::Path value;
-    value.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, startAngle, angle, true);
-    g.setColour (accent());
-    g.strokePath (value, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    if (pos > 0.001f)
+    {
+        juce::Path value;
+        value.addCentredArc (centre.x, centre.y, arcR, arcR, 0.0f, startAngle, angle, true);
+        g.setColour (accent().withAlpha (0.22f));
+        g.strokePath (value, juce::PathStrokeType (7.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (accent());
+        g.strokePath (value, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
 
-    const float r = radius - 7.0f;
-    g.setColour (juce::Colour (0xff1b212b));
+    const float r = radius - 8.0f;
+
+    g.setColour (juce::Colours::black.withAlpha (0.5f));
+    g.fillEllipse (centre.x - r, centre.y - r + 2.5f, r * 2.0f, r * 2.0f);
+
+    juce::ColourGradient body (juce::Colour (0xff4b5666), centre.x - r * 0.4f, centre.y - r * 0.6f,
+                               juce::Colour (0xff12161d), centre.x + r * 0.7f, centre.y + r * 0.9f, true);
+    g.setGradientFill (body);
     g.fillEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f);
-    g.setColour (juce::Colour (0xff3a4656));
-    g.drawEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 1.0f);
+
+    g.setColour (juce::Colour (0xff05080c));
+    g.drawEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 1.3f);
+    g.setColour (juce::Colours::white.withAlpha (0.14f));
+    g.drawEllipse (centre.x - r + 1.5f, centre.y - r + 1.5f, r * 2.0f - 3.0f, r * 2.0f - 3.0f, 1.0f);
+
+    const float cr = r * 0.66f;
+    juce::ColourGradient cap (juce::Colour (0xff2b3441), centre.x, centre.y - cr,
+                              juce::Colour (0xff171d26), centre.x, centre.y + cr, false);
+    g.setGradientFill (cap);
+    g.fillEllipse (centre.x - cr, centre.y - cr, cr * 2.0f, cr * 2.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.5f));
+    g.drawEllipse (centre.x - cr, centre.y - cr, cr * 2.0f, cr * 2.0f, 1.0f);
 
     juce::Path pointer;
-    pointer.addRectangle (-1.5f, -r + 2.0f, 3.0f, r * 0.45f);
-    pointer.applyTransform (juce::AffineTransform::rotation (angle).translated (centre.x, centre.y));
-    g.setColour (juce::Colours::white);
-    g.fillPath (pointer);
+    pointer.startNewSubPath (0.0f, -r * 0.30f);
+    pointer.lineTo (0.0f, -r * 0.92f);
+    const auto tf = juce::AffineTransform::rotation (angle).translated (centre.x, centre.y);
+    g.setColour (accent().withAlpha (0.3f));
+    g.strokePath (pointer, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
+    g.setColour (accent().brighter (0.3f));
+    g.strokePath (pointer, juce::PathStrokeType (2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
 }
 
 void SatLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -82,11 +120,13 @@ void SatLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int widt
     juce::Rectangle<float> groove;
 
     if (vertical)
-        groove = juce::Rectangle<float> ((float) x + width * 0.5f - 3.0f, (float) y + 6.0f, 6.0f, (float) height - 12.0f);
+        groove = juce::Rectangle<float> ((float) x + width * 0.5f - 3.0f, (float) y + 8.0f, 6.0f, (float) height - 16.0f);
     else
-        groove = juce::Rectangle<float> ((float) x + 6.0f, (float) y + height * 0.5f - 3.0f, (float) width - 12.0f, 6.0f);
+        groove = juce::Rectangle<float> ((float) x + 8.0f, (float) y + height * 0.5f - 3.0f, (float) width - 16.0f, 6.0f);
 
-    g.setColour (juce::Colour (0xff0b1018));
+    g.setColour (juce::Colour (0xff05080c));
+    g.fillRoundedRectangle (groove.expanded (1.5f), 4.0f);
+    g.setColour (juce::Colour (0xff0e131b));
     g.fillRoundedRectangle (groove, 3.0f);
 
     juce::Rectangle<float> filled = groove;
@@ -95,15 +135,34 @@ void SatLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int widt
     else
         filled.setRight (sliderPos);
 
-    g.setColour (accent().withAlpha (0.7f));
+    g.setColour (accent().withAlpha (0.2f));
+    g.fillRoundedRectangle (filled.expanded (2.0f), 4.0f);
+    g.setColour (accent().withAlpha (0.85f));
     g.fillRoundedRectangle (filled, 3.0f);
 
     const float cx = vertical ? groove.getCentreX() : sliderPos;
     const float cy = vertical ? sliderPos : groove.getCentreY();
+    const float tw = vertical ? 26.0f : 14.0f;
+    const float th = vertical ? 14.0f : 26.0f;
+    juce::Rectangle<float> thumb (cx - tw * 0.5f, cy - th * 0.5f, tw, th);
+
+    g.setColour (juce::Colours::black.withAlpha (0.5f));
+    g.fillRoundedRectangle (thumb.translated (0.0f, 2.0f), 3.0f);
+
+    juce::ColourGradient tg (juce::Colour (0xff566275), thumb.getX(), thumb.getY(),
+                             juce::Colour (0xff1a2029), thumb.getX(), thumb.getBottom(), false);
+    g.setGradientFill (tg);
+    g.fillRoundedRectangle (thumb, 3.0f);
+    g.setColour (juce::Colour (0xff05080c));
+    g.drawRoundedRectangle (thumb, 3.0f, 1.2f);
+    g.setColour (juce::Colours::white.withAlpha (0.15f));
+    g.drawRoundedRectangle (thumb.reduced (1.5f), 2.0f, 1.0f);
+
     g.setColour (accent());
-    g.fillEllipse (cx - 8.0f, cy - 8.0f, 16.0f, 16.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.8f));
-    g.drawEllipse (cx - 8.0f, cy - 8.0f, 16.0f, 16.0f, 1.2f);
+    if (vertical)
+        g.fillRect (thumb.getX() + 3.0f, thumb.getCentreY() - 1.0f, thumb.getWidth() - 6.0f, 2.0f);
+    else
+        g.fillRect (thumb.getCentreX() - 1.0f, thumb.getY() + 3.0f, 2.0f, thumb.getHeight() - 6.0f);
 }
 
 void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool, bool)
@@ -121,7 +180,9 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
             g.fillEllipse (led.expanded (3.0f));
         }
 
-        g.setColour (on ? juce::Colour (0xff3ddc4b) : juce::Colour (0xff2a3038));
+        juce::ColourGradient lg (on ? juce::Colour (0xff9dffa6) : juce::Colour (0xff3a424d), led.getCentreX() - 2.0f, led.getY() + 2.0f,
+                                 on ? juce::Colour (0xff1fa82c) : juce::Colour (0xff1a1f26), led.getRight(), led.getBottom(), true);
+        g.setGradientFill (lg);
         g.fillEllipse (led);
         g.setColour (juce::Colours::white.withAlpha (0.35f));
         g.drawEllipse (led, 1.0f);
@@ -133,10 +194,15 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
     else
     {
         const bool on = button.getToggleState();
-        g.setColour (on ? accent() : juce::Colour (0xff222a35));
-        g.fillRoundedRectangle (b.reduced (1.0f), 5.0f);
-        g.setColour (borderColour);
-        g.drawRoundedRectangle (b.reduced (1.0f), 5.0f, 1.0f);
+        auto br = b.reduced (1.0f);
+        juce::ColourGradient bgr (on ? accent().brighter (0.2f) : juce::Colour (0xff2c3644), br.getX(), br.getY(),
+                                  on ? accent().darker (0.4f) : juce::Colour (0xff181e27), br.getX(), br.getBottom(), false);
+        g.setGradientFill (bgr);
+        g.fillRoundedRectangle (br, 5.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.drawRoundedRectangle (br.reduced (1.0f), 4.0f, 1.0f);
+        g.setColour (on ? accent().darker (0.6f) : borderColour);
+        g.drawRoundedRectangle (br, 5.0f, 1.0f);
         g.setColour (on ? juce::Colour (0xff06202a) : textColour);
         g.setFont (14.0f);
         g.drawText (button.getButtonText(), b, juce::Justification::centred);
@@ -291,8 +357,7 @@ void EqDisplay::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelD
 void EqDisplay::paint (juce::Graphics& g)
 {
     auto full = getLocalBounds().toFloat();
-    g.setColour (panelColour);
-    g.fillRoundedRectangle (full, 8.0f);
+    paintPanelBackground (g, full);
     g.setColour (borderColour);
     g.drawRoundedRectangle (full.reduced (0.5f), 8.0f, 1.5f);
 
@@ -431,8 +496,7 @@ void EqDisplay::paint (juce::Graphics& g)
 void LevelMeter::paint (juce::Graphics& g)
 {
     auto full = getLocalBounds().toFloat();
-    g.setColour (panelColour);
-    g.fillRoundedRectangle (full, 8.0f);
+    paintPanelBackground (g, full);
     g.setColour (borderColour);
     g.drawRoundedRectangle (full.reduced (0.5f), 8.0f, 1.5f);
 
@@ -755,8 +819,7 @@ void SatEqCompLAudioProcessorEditor::drawPanel (juce::Graphics& g, juce::Rectang
                                                 const juce::String& title, bool led)
 {
     auto f = r.toFloat();
-    g.setColour (panelColour);
-    g.fillRoundedRectangle (f, 8.0f);
+    paintPanelBackground (g, f);
     g.setColour (borderColour);
     g.drawRoundedRectangle (f.reduced (0.5f), 8.0f, 1.5f);
     g.setColour (borderColour);
@@ -772,6 +835,12 @@ void SatEqCompLAudioProcessorEditor::drawPanel (juce::Graphics& g, juce::Rectang
 void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (bgColour);
+    {
+        juce::ColourGradient bg (juce::Colour (0xff17202c), (float) getWidth() * 0.2f, 0.0f,
+                                 juce::Colour (0xff06080c), (float) getWidth() * 1.1f, (float) getHeight(), true);
+        g.setGradientFill (bg);
+        g.fillAll();
+    }
 
     const float s = (float) getWidth() / 1024.0f;
     auto R = [s] (float x, float y, float w, float h)
@@ -780,9 +849,37 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
                                      juce::roundToInt (w * s), juce::roundToInt (h * s));
     };
 
-    g.setColour (SatLookAndFeel::accent());
-    g.setFont (34.0f * s);
-    g.drawText ("SatEqCompL", R (27, 14, 260, 46), juce::Justification::centredLeft);
+    {
+        const juce::Rectangle<float> logoArea (27.0f * s, 8.0f * s, 240.0f * s, 46.0f * s);
+        juce::ColourGradient tg (juce::Colour (0xff7aeaf6), logoArea.getX(), logoArea.getY(),
+                                 juce::Colour (0xff2b9fd0), logoArea.getX(), logoArea.getBottom(), false);
+        g.setGradientFill (tg);
+        g.setFont (juce::FontOptions (36.0f * s, juce::Font::bold));
+        g.drawText ("SatEqCompL", logoArea, juce::Justification::centredLeft);
+
+        juce::Path line;
+        line.startNewSubPath (29.0f * s, 61.0f * s);
+        line.lineTo (135.0f * s, 58.0f * s);
+
+        juce::Path pulse;
+        pulse.startNewSubPath (236.0f * s, 58.0f * s);
+        pulse.lineTo (250.0f * s, 58.0f * s);
+        pulse.lineTo (255.0f * s, 54.0f * s);
+        pulse.lineTo (260.0f * s, 60.0f * s);
+        pulse.lineTo (266.0f * s, 42.0f * s);
+        pulse.lineTo (272.0f * s, 67.0f * s);
+        pulse.lineTo (277.0f * s, 57.0f * s);
+        pulse.lineTo (283.0f * s, 58.0f * s);
+        pulse.lineTo (315.0f * s, 58.0f * s);
+
+        for (auto* p : { &line, &pulse })
+        {
+            g.setColour (SatLookAndFeel::accent().withAlpha (0.18f));
+            g.strokePath (*p, juce::PathStrokeType (5.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setColour (SatLookAndFeel::accent());
+            g.strokePath (*p, juce::PathStrokeType (1.8f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+    }
 
     drawPanel (g, R (27, 72, 175, 338), "LIMITER", true);
     drawPanel (g, R (715, 344, 282, 165), "SATURATOR", true);
@@ -791,19 +888,25 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     drawPanel (g, vp, "Vectorscope / Width", true);
 
     auto bar = R (27, 526, 970, 34).toFloat();
-    g.setColour (panelColour);
-    g.fillRoundedRectangle (bar, 8.0f);
+    paintPanelBackground (g, bar);
     g.setColour (borderColour);
     g.drawRoundedRectangle (bar.reduced (0.5f), 8.0f, 1.5f);
 
     g.setColour (dimColour);
     g.setFont (14.0f * s);
     g.drawText ("Limiter GR: " + juce::String (grDb, 1) + " dB",
-                bar.withTrimmedRight (150.0f * s), juce::Justification::centredRight);
+                bar.withTrimmedRight (165.0f * s), juce::Justification::centredRight);
 
-    g.setColour (SatLookAndFeel::accent());
-    g.setFont (17.0f * s);
-    g.drawText ("prod. DMIND", bar.withTrimmedRight (16.0f * s), juce::Justification::centredRight);
+    {
+        const auto badge = R (867, 532, 118, 22).toFloat();
+        g.setColour (SatLookAndFeel::accent().withAlpha (0.12f));
+        g.fillRoundedRectangle (badge, 6.0f * s);
+        g.setColour (SatLookAndFeel::accent().withAlpha (0.7f));
+        g.drawRoundedRectangle (badge, 6.0f * s, 1.2f);
+        g.setColour (SatLookAndFeel::accent());
+        g.setFont (juce::FontOptions (15.0f * s, juce::Font::bold));
+        g.drawText ("prod. DMIND", badge, juce::Justification::centred);
+    }
 
     g.setColour (textColour);
     g.drawText ("Orden:", R (205, 531, 80, 24), juce::Justification::centredRight);
