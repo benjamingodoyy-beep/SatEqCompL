@@ -301,7 +301,7 @@ EqDisplay::EqDisplay (SatEqCompLAudioProcessor& p) : proc (p)
 juce::Rectangle<float> EqDisplay::plotArea() const
 {
     return getLocalBounds().toFloat().withTrimmedLeft (46.0f).withTrimmedRight (14.0f)
-                                     .withTrimmedTop (62.0f).withTrimmedBottom (26.0f);
+                                     .withTrimmedTop (70.0f).withTrimmedBottom (26.0f);
 }
 
 float EqDisplay::freqToX (float f) const
@@ -1094,35 +1094,53 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     };
 
     {
-        const juce::Rectangle<float> logoArea (27.0f * s, 8.0f * s, 240.0f * s, 46.0f * s);
-        juce::ColourGradient tg (juce::Colour (0xff7aeaf6), logoArea.getX(), logoArea.getY(),
-                                 juce::Colour (0xff2b9fd0), logoArea.getX(), logoArea.getBottom(), false);
+        const juce::Rectangle<float> logoArea (27.0f * s, 6.0f * s, 215.0f * s, 46.0f * s);
+        const auto font = juce::Font (juce::FontOptions (33.0f * s, juce::Font::bold).withKerningFactor (0.03f));
+
+        g.setFont (font);
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.drawText ("SatEqCompL", logoArea.translated (0.0f, 2.0f * s), juce::Justification::centredLeft);
+
+        g.setColour (SatLookAndFeel::accent().withAlpha (0.16f));
+        for (float dx : { -1.0f, 1.0f })
+            for (float dy : { -1.0f, 1.0f })
+                g.drawText ("SatEqCompL", logoArea.translated (dx * s, dy * s), juce::Justification::centredLeft);
+
+        juce::ColourGradient tg (juce::Colour (0xff9af2fb), logoArea.getX(), logoArea.getY() + 6.0f * s,
+                                 juce::Colour (0xff2fb4dc), logoArea.getX(), logoArea.getBottom() - 4.0f * s, false);
         g.setGradientFill (tg);
-        g.setFont (juce::FontOptions (36.0f * s, juce::Font::bold));
+        g.setFont (font);
         g.drawText ("SatEqCompL", logoArea, juce::Justification::centredLeft);
 
+        const float base = 60.0f * s;
         juce::Path line;
-        line.startNewSubPath (29.0f * s, 61.0f * s);
-        line.lineTo (135.0f * s, 58.0f * s);
+        line.startNewSubPath (29.0f * s, base);
+        line.lineTo (242.0f * s, base);
+        line.lineTo (254.0f * s, base);
+        line.lineTo (258.0f * s, base - 4.0f * s);
+        line.lineTo (262.0f * s, base + 1.0f * s);
+        line.lineTo (268.0f * s, base - 17.0f * s);
+        line.lineTo (274.0f * s, base + 7.0f * s);
+        line.lineTo (278.0f * s, base - 2.0f * s);
+        line.lineTo (282.0f * s, base);
+        line.lineTo (318.0f * s, base);
 
-        juce::Path pulse;
-        pulse.startNewSubPath (236.0f * s, 58.0f * s);
-        pulse.lineTo (250.0f * s, 58.0f * s);
-        pulse.lineTo (255.0f * s, 54.0f * s);
-        pulse.lineTo (260.0f * s, 60.0f * s);
-        pulse.lineTo (266.0f * s, 42.0f * s);
-        pulse.lineTo (272.0f * s, 67.0f * s);
-        pulse.lineTo (277.0f * s, 57.0f * s);
-        pulse.lineTo (283.0f * s, 58.0f * s);
-        pulse.lineTo (315.0f * s, 58.0f * s);
+        juce::ColourGradient lg (SatLookAndFeel::accent().withAlpha (0.0f), 29.0f * s, base,
+                                 SatLookAndFeel::accent(), 150.0f * s, base, false);
+        lg.addColour (1.0, SatLookAndFeel::accent());
 
-        for (auto* p : { &line, &pulse })
+        const juce::PathStrokeType glow (5.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        const juce::PathStrokeType core (1.8f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+
         {
-            g.setColour (SatLookAndFeel::accent().withAlpha (0.18f));
-            g.strokePath (*p, juce::PathStrokeType (5.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            g.setColour (SatLookAndFeel::accent());
-            g.strokePath (*p, juce::PathStrokeType (1.8f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            juce::ColourGradient gl (SatLookAndFeel::accent().withAlpha (0.0f), 29.0f * s, base,
+                                     SatLookAndFeel::accent().withAlpha (0.2f), 150.0f * s, base, false);
+            g.setGradientFill (gl);
+            g.strokePath (line, glow);
         }
+
+        g.setGradientFill (lg);
+        g.strokePath (line, core);
     }
 
     drawPanel (g, R (27, 72, 175, 338), "LIMITER", true);
@@ -1206,10 +1224,10 @@ void SatEqCompLAudioProcessorEditor::resized()
 
     for (int b = 0; b < 4; ++b)
     {
-        const float gx = 232.0f + (float) b * 140.0f;
-        bandLabel[b].setBounds (R (gx, 100, 16, 22));
-        typeCombo[b].setBounds (R (gx + 18.0f, 100, 76, 22));
-        slopeCombo[b].setBounds (R (gx + 98.0f, 100, 40, 22));
+        const float gx = 266.0f + (float) b * 132.0f;
+        bandLabel[b].setBounds (R (gx, 104, 16, 22));
+        typeCombo[b].setBounds (R (gx + 18.0f, 104, 72, 22));
+        slopeCombo[b].setBounds (R (gx + 94.0f, 104, 36, 22));
         slotLed[b].setBounds (R (290.0f + (float) b * 135.0f, 531, 22, 24));
         slotCombo[b].setBounds (R (290.0f + (float) b * 135.0f + 24.0f, 531, 90, 24));
     }
