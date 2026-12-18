@@ -1,17 +1,135 @@
 #pragma once
 #include "PluginProcessor.h"
+#include <array>
 
-class SatEqCompLAudioProcessorEditor : public juce::AudioProcessorEditor
+//==============================================================================
+class SatLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    SatLookAndFeel();
+
+    void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height,
+                           float sliderPosProportional, float rotaryStartAngle,
+                           float rotaryEndAngle, juce::Slider&) override;
+
+    void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height,
+                           float sliderPos, float minSliderPos, float maxSliderPos,
+                           const juce::Slider::SliderStyle, juce::Slider&) override;
+
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&,
+                           bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
+
+    static juce::Colour accent() { return juce::Colour (0xff39c6e6); }
+};
+
+//==============================================================================
+class EqDisplay : public juce::Component
+{
+public:
+    explicit EqDisplay (SatEqCompLAudioProcessor& p);
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    std::array<float, 1024> spectrumDb;
+
+private:
+    juce::Rectangle<float> plotArea() const;
+    float freqToX (float f) const;
+    float xToFreq (float x) const;
+    float gainToY (float g) const;
+    float yToGain (float y) const;
+    int findNode (juce::Point<float> pos) const;
+    float getValue (const juce::String& id) const;
+    void setParam (const juce::String& id, float value);
+    void gesture (int band, bool begin);
+
+    SatEqCompLAudioProcessor& proc;
+    int dragNode = -1;
+    int hoverNode = -1;
+};
+
+//==============================================================================
+class LevelMeter : public juce::Component
+{
+public:
+    explicit LevelMeter (const juce::String& t) : title (t) {}
+    void setLevels (float leftDb, float rightDb) { l = leftDb; r = rightDb; repaint(); }
+    void paint (juce::Graphics&) override;
+
+private:
+    juce::String title;
+    float l = -100.0f, r = -100.0f;
+};
+
+//==============================================================================
+class ScopeView : public juce::Component
+{
+public:
+    enum Mode { Left, Right, Vector };
+    ScopeView (SatEqCompLAudioProcessor& p, Mode m) : proc (p), mode (m) {}
+    void paint (juce::Graphics&) override;
+
+private:
+    SatEqCompLAudioProcessor& proc;
+    Mode mode;
+};
+
+//==============================================================================
+struct KnobControl
+{
+    juce::Slider slider;
+    juce::Label label;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
+
+    void setup (juce::Component& parent, juce::AudioProcessorValueTreeState& apvts,
+                const juce::String& paramId, const juce::String& name,
+                juce::Slider::SliderStyle style);
+
+    void setBoundsTop (juce::Rectangle<int> r);
+};
+
+//==============================================================================
+class SatEqCompLAudioProcessorEditor : public juce::AudioProcessorEditor,
+                                       private juce::Timer
 {
 public:
     explicit SatEqCompLAudioProcessorEditor (SatEqCompLAudioProcessor&);
-    ~SatEqCompLAudioProcessorEditor() override = default;
+    ~SatEqCompLAudioProcessorEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
 
 private:
-    SatEqCompLAudioProcessor& processorRef;
+    void timerCallback() override;
+    void drawPanel (juce::Graphics&, juce::Rectangle<int> r, const juce::String& title, bool led);
+
+    SatEqCompLAudioProcessor& proc;
+    SatLookAndFeel laf;
+
+    EqDisplay eqDisplay;
+    LevelMeter inMeter, outMeter;
+    ScopeView scopeLeft, scopeRight, vectorView;
+
+    KnobControl limGain, limThr, limAtk, limRel;
+    KnobControl satPre, satPost, satDrive, satWet;
+    KnobControl widthCtl;
+
+    juce::ToggleButton eqBypassBtn, satBypassBtn, limBypassBtn, softClipBtn, bypassAllBtn;
+
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> aEq, aSat, aLim, aSoft, aAll;
+
+    juce::dsp::FFT fft { 11 };
+    juce::dsp::WindowingFunction<float> window { 2048, juce::dsp::WindowingFunction<float>::hann };
+    std::array<float, 4096> fftData {};
+
+    float inL = -100.0f, inR = -100.0f, outL = -100.0f, outR = -100.0f;
+    float grDb = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SatEqCompLAudioProcessorEditor)
 };
