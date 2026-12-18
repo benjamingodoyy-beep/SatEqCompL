@@ -7,6 +7,7 @@ namespace
 {
     const float defFreq[4] = { 100.0f, 500.0f, 2500.0f, 8000.0f };
     const float defQ[4]    = { 0.707f, 1.0f, 1.0f, 0.707f };
+    const int   defType[4] = { 1, 0, 0, 2 };
 
     void raisePeak (std::atomic<float>& a, float v)
     {
@@ -15,10 +16,50 @@ namespace
     }
 }
 
+int SatEqCompLAudioProcessor::makeBandCoefficients (int type, int slope, double sampleRate, float freq,
+                                                    float gainDb, float q,
+                                                    juce::dsp::IIR::Coefficients<float>::Ptr* out)
+{
+    using C = juce::dsp::IIR::Coefficients<float>;
+    const float f = juce::jlimit (20.0f, (float) (sampleRate * 0.45), freq);
+    const float gl = juce::Decibels::decibelsToGain (gainDb);
+
+    switch (type)
+    {
+        case 1:
+            out[0] = C::makeLowShelf (sampleRate, f, q, gl);
+            return 1;
+        case 2:
+            out[0] = C::makeHighShelf (sampleRate, f, q, gl);
+            return 1;
+        case 3:
+            out[0] = C::makeNotch (sampleRate, f, q);
+            return 1;
+        case 4:
+        case 5:
+        {
+            const int n = juce::jlimit (1, 4, slope + 1);
+            const int order = n * 2;
+            for (int k = 1; k <= n; ++k)
+            {
+                const float theta = (float) (2 * k - 1) * juce::MathConstants<float>::pi / (float) (2 * order);
+                const float qk = (1.0f / (2.0f * std::sin (theta))) * (q / 0.7071f);
+                out[k - 1] = (type == 4) ? C::makeHighPass (sampleRate, f, qk)
+                                         : C::makeLowPass  (sampleRate, f, qk);
+            }
+            return n;
+        }
+        default:
+            out[0] = C::makePeakFilter (sampleRate, f, q, gl);
+            return 1;
+    }
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout SatEqCompLAudioProcessor::createLayout()
 {
     using FP = juce::AudioParameterFloat;
     using BP = juce::AudioParameterBool;
+    using CP = juce::AudioParameterChoice;
     using NR = juce::NormalisableRange<float>;
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
@@ -34,7 +75,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout SatEqCompLAudioProcessor::cr
                                           "EQ " + n + " Gain", NR (-18.0f, 18.0f, 0.01f), 0.0f));
         layout.add (std::make_unique<FP> (juce::ParameterID { "eq" + n + "_q", 1 },
                                           "EQ " + n + " Q", NR (0.1f, 10.0f, 0.01f, 0.5f), defQ[b]));
+        layout.add (std::make_unique<CP> (juce::ParameterID { "eq" + n + "_type", 1 },
+                                          "EQ " + n + " Type",
+                                          juce::StringArray { "Bell", "Low Shelf", "High Shelf", "Notch", "High Pass", "Low Pass" },
+                                          defType[b]));
+        layout.add (std::make_unique<CP> (juce::ParameterID { "eq" + n + "_slope", 1 },
+                                          "EQ " + n + " Slope (dB/oct)",
+                                          juce::StringArray { "12", "24", "36", "48" }, 1));
     }
+
+    for (int s = 0; s < 4; ++s)
+        layout.add (std::make_unique<CP> (juce::ParameterID { "slot" + juce::String (s + 1), 1 },
+                                          "Chain Slot " + juce::String (s + 1),
+                                          juce::StringArray { "EQ", "Saturator", "Limiter", "Width" }, s));
 
     layout.add (std::make_unique<BP> (juce::ParameterID { "sat_bypass", 1 }, "Saturator Bypass", false));
     layout.add (std::make_unique<FP> (juce::ParameterID { "sat_pregain", 1 }, "Pre-Gain", NR (-24.0f, 24.0f, 0.01f), 0.0f));
@@ -45,7 +98,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout SatEqCompLAudioProcessor::cr
     layout.add (std::make_unique<BP> (juce::ParameterID { "lim_bypass", 1 }, "Limiter Bypass", false));
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_gain", 1 }, "Limiter Gain", NR (-12.0f, 24.0f, 0.01f), 0.0f));
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_threshold", 1 }, "Threshold", NR (-30.0f, 0.0f, 0.01f), -1.0f));
-    layout.add (std::make_unique<FP> (juce::ParameterID { "lim_attack", 1 }, "Attack (ms)", NR (0.1f, 50.0f, 0.01f, 0.4f), 1.0f));
+    layout.add (std::make_unique<FP> (juce::ParameterID { "lim_ceiling", 1 }, "Ceiling", NR (-12.0f, 0.0f, 0.01f), -1.0f));
+    layout.add (std::make_unique<FP> (juce::ParameterID { "lim_lookahead", 1 }, "Lookahead (ms)", NR (0.0f, 5.0f, 0.01f), 1.0f));
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_release", 1 }, "Release (ms)", NR (10.0f, 1000.0f, 0.1f, 0.4f), 100.0f));
     layout.add (std::make_unique<BP> (juce::ParameterID { "lim_softclip", 1 }, "Soft Clip", false));
 
@@ -65,9 +119,12 @@ SatEqCompLAudioProcessor::SatEqCompLAudioProcessor()
     for (int b = 0; b < 4; ++b)
     {
         const juce::String n = juce::String (b + 1);
-        eqFreq[b] = apvts.getRawParameterValue ("eq" + n + "_freq");
-        eqGain[b] = apvts.getRawParameterValue ("eq" + n + "_gain");
-        eqQ[b]    = apvts.getRawParameterValue ("eq" + n + "_q");
+        eqFreq[b]  = apvts.getRawParameterValue ("eq" + n + "_freq");
+        eqGain[b]  = apvts.getRawParameterValue ("eq" + n + "_gain");
+        eqQ[b]     = apvts.getRawParameterValue ("eq" + n + "_q");
+        eqType[b]  = apvts.getRawParameterValue ("eq" + n + "_type");
+        eqSlope[b] = apvts.getRawParameterValue ("eq" + n + "_slope");
+        slot[b]    = apvts.getRawParameterValue ("slot" + n);
     }
     satBypass = apvts.getRawParameterValue ("sat_bypass");
     satPre    = apvts.getRawParameterValue ("sat_pregain");
@@ -77,7 +134,8 @@ SatEqCompLAudioProcessor::SatEqCompLAudioProcessor()
     limBypass = apvts.getRawParameterValue ("lim_bypass");
     limGain   = apvts.getRawParameterValue ("lim_gain");
     limThr    = apvts.getRawParameterValue ("lim_threshold");
-    limAtk    = apvts.getRawParameterValue ("lim_attack");
+    limLook   = apvts.getRawParameterValue ("lim_lookahead");
+    limCeil   = apvts.getRawParameterValue ("lim_ceiling");
     limRel    = apvts.getRawParameterValue ("lim_release");
     limSoft   = apvts.getRawParameterValue ("lim_softclip");
     width     = apvts.getRawParameterValue ("stereo_width");
@@ -87,10 +145,16 @@ void SatEqCompLAudioProcessor::prepareToPlay (double sampleRate, int)
 {
     sr = sampleRate;
     limState = 1.0f;
+    limPos = 0;
+    limAudioL.fill (0.0f);
+    limAudioR.fill (0.0f);
+    limReq.fill (1.0f);
+    limEnv.fill (1.0f);
 
     for (auto& ch : eq)
-        for (auto& f : ch)
-            f.reset();
+        for (auto& band : ch)
+            for (auto& f : band)
+                f.reset();
 
     for (auto& row : cachedEq)
         for (auto& v : row)
@@ -120,29 +184,37 @@ void SatEqCompLAudioProcessor::updateEq()
 {
     for (int b = 0; b < 4; ++b)
     {
-        const float f = juce::jlimit (20.0f, (float) (sr * 0.45), eqFreq[b]->load());
+        const float f = eqFreq[b]->load();
         const float g = eqGain[b]->load();
         const float q = eqQ[b]->load();
+        const float t = eqType[b]->load();
+        const float s = eqSlope[b]->load();
 
-        if (f == cachedEq[b][0] && g == cachedEq[b][1] && q == cachedEq[b][2])
+        if (f == cachedEq[b][0] && g == cachedEq[b][1] && q == cachedEq[b][2]
+            && t == cachedEq[b][3] && s == cachedEq[b][4])
             continue;
+
+        const bool structural = (t != cachedEq[b][3] || s != cachedEq[b][4]);
 
         cachedEq[b][0] = f;
         cachedEq[b][1] = g;
         cachedEq[b][2] = q;
+        cachedEq[b][3] = t;
+        cachedEq[b][4] = s;
 
-        const float gainLin = juce::Decibels::decibelsToGain (g);
-        juce::dsp::IIR::Coefficients<float>::Ptr c;
+        juce::dsp::IIR::Coefficients<float>::Ptr c[4];
+        const int n = makeBandCoefficients ((int) std::lround (t), (int) std::lround (s), sr, f, g, q, c);
+        stages[b] = n;
 
-        if (b == 0)
-            c = juce::dsp::IIR::Coefficients<float>::makeLowShelf (sr, f, q, gainLin);
-        else if (b == 3)
-            c = juce::dsp::IIR::Coefficients<float>::makeHighShelf (sr, f, q, gainLin);
-        else
-            c = juce::dsp::IIR::Coefficients<float>::makePeakFilter (sr, f, q, gainLin);
-
-        eq[0][b].coefficients = c;
-        eq[1][b].coefficients = c;
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            for (int k = 0; k < n; ++k)
+            {
+                if (structural)
+                    eq[ch][b][k].reset();
+                eq[ch][b][k].coefficients = c[k];
+            }
+        }
     }
 }
 
@@ -168,6 +240,23 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     if (eqOn)
         updateEq();
 
+    int order[4] = { 0, 1, 2, 3 };
+    {
+        int tmp[4];
+        bool seen[4] = { false, false, false, false };
+        bool valid = true;
+        for (int s = 0; s < 4; ++s)
+        {
+            tmp[s] = juce::jlimit (0, 3, (int) std::lround (slot[s]->load()));
+            if (seen[tmp[s]])
+                valid = false;
+            seen[tmp[s]] = true;
+        }
+        if (valid)
+            for (int s = 0; s < 4; ++s)
+                order[s] = tmp[s];
+    }
+
     preS.setTargetValue     (juce::Decibels::decibelsToGain (satPre->load()));
     drvS.setTargetValue     (satDrive->load());
     postS.setTargetValue    (juce::Decibels::decibelsToGain (satPost->load()));
@@ -176,7 +265,10 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     widthS.setTargetValue   (width->load());
 
     const float thr = juce::Decibels::decibelsToGain (limThr->load());
-    const float atk = std::exp (-1.0f / (float) (juce::jmax (0.1f, limAtk->load()) * 0.001 * sr));
+    const int look = juce::jlimit (0, limBufSize - 2, (int) std::lround (limLook->load() * 0.001 * sr));
+    const float ceilGain = juce::Decibels::decibelsToGain (limCeil->load());
+    const float makeup = ceilGain / thr;
+    constexpr int bufMask = limBufSize - 1;
     const float rel = std::exp (-1.0f / (float) (juce::jmax (10.0f, limRel->load()) * 0.001 * sr));
 
     float* left  = buffer.getWritePointer (0);
@@ -190,15 +282,6 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
         float l = left[i];
         float r = right[i];
 
-        if (eqOn)
-        {
-            for (int b = 0; b < 4; ++b)
-            {
-                l = eq[0][b].processSample (l);
-                r = eq[1][b].processSample (r);
-            }
-        }
-
         const float pre  = preS.getNextValue();
         const float drv  = drvS.getNextValue();
         const float post = postS.getNextValue();
@@ -206,52 +289,101 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
         const float lg   = limGainS.getNextValue();
         const float w    = widthS.getNextValue();
 
-        if (satOn)
+        for (int s = 0; s < 4; ++s)
         {
-            const float d    = 1.0f + drv * 19.0f;
-            const float norm = 1.0f / std::tanh (d);
-            const float sl = std::tanh (l * pre * d) * norm * post;
-            const float sr_ = std::tanh (r * pre * d) * norm * post;
-            l = l * (1.0f - wet) + sl * wet;
-            r = r * (1.0f - wet) + sr_ * wet;
-        }
-
-        if (limOn)
-        {
-            l *= lg;
-            r *= lg;
-
-            if (soft)
+            switch (order[s])
             {
-                l = thr * std::tanh (l / thr);
-                r = thr * std::tanh (r / thr);
+                case 0:
+                    if (eqOn)
+                    {
+                        for (int b = 0; b < 4; ++b)
+                        {
+                            for (int k = 0; k < stages[b]; ++k)
+                            {
+                                l = eq[0][b][k].processSample (l);
+                                r = eq[1][b][k].processSample (r);
+                            }
+                        }
+                    }
+                    break;
+
+                case 1:
+                    if (satOn)
+                    {
+                        const float d    = 1.0f + drv * 19.0f;
+                        const float norm = 1.0f / std::tanh (d);
+                        const float sl = std::tanh (l * pre * d) * norm * post;
+                        const float sr_ = std::tanh (r * pre * d) * norm * post;
+                        l = l * (1.0f - wet) + sl * wet;
+                        r = r * (1.0f - wet) + sr_ * wet;
+                    }
+                    break;
+
+                case 2:
+                    if (limOn)
+                    {
+                        l *= lg;
+                        r *= lg;
+
+                        if (soft)
+                        {
+                            l = thr * std::tanh (l / thr);
+                            r = thr * std::tanh (r / thr);
+                        }
+
+                        const int w0 = limPos;
+                        limAudioL[(size_t) w0] = l;
+                        limAudioR[(size_t) w0] = r;
+
+                        const float peak = juce::jmax (std::abs (l), std::abs (r));
+                        limReq[(size_t) w0] = peak > thr ? thr / peak : 1.0f;
+
+                        float gm = 1.0f;
+                        for (int k = 0; k <= look; ++k)
+                            gm = juce::jmin (gm, limReq[(size_t) ((w0 - k) & bufMask)]);
+
+                        if (gm < limState)
+                            limState = gm;
+                        else
+                            limState = rel * limState + (1.0f - rel) * gm;
+
+                        limEnv[(size_t) w0] = limState;
+
+                        float sum = 0.0f;
+                        for (int k = 0; k <= look; ++k)
+                            sum += limEnv[(size_t) ((w0 - k) & bufMask)];
+                        const float g = sum / (float) (look + 1);
+
+                        const size_t rd = (size_t) ((w0 - look) & bufMask);
+                        l = juce::jlimit (-ceilGain, ceilGain, limAudioL[rd] * g * makeup);
+                        r = juce::jlimit (-ceilGain, ceilGain, limAudioR[rd] * g * makeup);
+
+                        limPos = (w0 + 1) & bufMask;
+                        blockGrMin = juce::jmin (blockGrMin, g);
+                    }
+                    else
+                    {
+                        limState = 1.0f;
+                    }
+                    break;
+
+                default:
+                {
+                    const float mid  = 0.5f * (l + r);
+                    const float side = 0.5f * (l - r) * w;
+                    l = mid + side;
+                    r = mid - side;
+                    break;
+                }
             }
-
-            const float peak   = juce::jmax (std::abs (l), std::abs (r));
-            const float target = peak > thr ? thr / peak : 1.0f;
-
-            if (target < limState)
-                limState = atk * limState + (1.0f - atk) * target;
-            else
-                limState = rel * limState + (1.0f - rel) * target;
-
-            l = juce::jlimit (-1.0f, 1.0f, l * limState);
-            r = juce::jlimit (-1.0f, 1.0f, r * limState);
-            blockGrMin = juce::jmin (blockGrMin, limState);
-        }
-        else
-        {
-            limState = 1.0f;
         }
 
-        const float mid  = 0.5f * (l + r);
-        const float side = 0.5f * (l - r) * w;
-        left[i]  = mid + side;
-        right[i] = mid - side;
+        left[i]  = l;
+        right[i] = r;
 
         const size_t sp = (size_t) ((scopePos + i) & (scopeSize - 1));
-        scopeL[sp].store (left[i], std::memory_order_relaxed);
-        scopeR[sp].store (right[i], std::memory_order_relaxed);
+        scopeL[sp].store (l, std::memory_order_relaxed);
+        scopeR[sp].store (r, std::memory_order_relaxed);
     }
 
     scopeWritePos.store ((scopePos + numSamples) & (scopeSize - 1));
