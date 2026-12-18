@@ -34,6 +34,16 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    juce::File getPresetFolder() const;
+    juce::StringArray getPresetNames() const;
+    bool savePreset (const juce::String& name);
+    bool loadPreset (const juce::String& name);
+    void resetToDefaults();
+
+    void switchAB (int slotIndex);
+    void copyActiveToOtherAB();
+    int getActiveAB() const { return abActive; }
+
     // type: 0 Bell, 1 Low Shelf, 2 High Shelf, 3 Notch, 4 High Pass, 5 Low Pass
     // slope: 0..3 -> 12/24/36/48 dB/oct (solo HP/LP). Devuelve la cantidad de etapas (max 4).
     static int makeBandCoefficients (int type, int slope, double sampleRate, float freq,
@@ -54,6 +64,9 @@ private:
     Filter eq[2][4][4];
     float cachedEq[4][5] {};
     int stages[4] { 1, 1, 1, 1 };
+
+    juce::ValueTree abState[2];
+    int abActive = 0;
 
     double sr = 44100.0;
     float limState = 1.0f;
