@@ -34,6 +34,12 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    // type: 0 Bell, 1 Low Shelf, 2 High Shelf, 3 Notch, 4 High Pass, 5 Low Pass
+    // slope: 0..3 -> 12/24/36/48 dB/oct (solo HP/LP). Devuelve la cantidad de etapas (max 4).
+    static int makeBandCoefficients (int type, int slope, double sampleRate, float freq,
+                                     float gainDb, float q,
+                                     juce::dsp::IIR::Coefficients<float>::Ptr* out);
+
     static constexpr int scopeSize = 2048;
     std::array<std::atomic<float>, scopeSize> scopeL {}, scopeR {};
     std::atomic<int> scopeWritePos { 0 };
@@ -45,11 +51,16 @@ private:
     void updateEq();
 
     using Filter = juce::dsp::IIR::Filter<float>;
-    Filter eq[2][4];
-    float cachedEq[4][3] {};
+    Filter eq[2][4][4];
+    float cachedEq[4][5] {};
+    int stages[4] { 1, 1, 1, 1 };
 
     double sr = 44100.0;
     float limState = 1.0f;
+
+    static constexpr int limBufSize = 4096;
+    std::array<float, limBufSize> limAudioL {}, limAudioR {}, limReq {}, limEnv {};
+    int limPos = 0;
 
     juce::SmoothedValue<float> preS, drvS, postS, wetS, limGainS, widthS;
 
@@ -58,6 +69,9 @@ private:
     std::atomic<float>* eqFreq[4] {};
     std::atomic<float>* eqGain[4] {};
     std::atomic<float>* eqQ[4] {};
+    std::atomic<float>* eqType[4] {};
+    std::atomic<float>* eqSlope[4] {};
+    std::atomic<float>* slot[4] {};
     std::atomic<float>* satBypass = nullptr;
     std::atomic<float>* satPre = nullptr;
     std::atomic<float>* satDrive = nullptr;
@@ -66,7 +80,8 @@ private:
     std::atomic<float>* limBypass = nullptr;
     std::atomic<float>* limGain = nullptr;
     std::atomic<float>* limThr = nullptr;
-    std::atomic<float>* limAtk = nullptr;
+    std::atomic<float>* limLook = nullptr;
+    std::atomic<float>* limCeil = nullptr;
     std::atomic<float>* limRel = nullptr;
     std::atomic<float>* limSoft = nullptr;
     std::atomic<float>* width = nullptr;
