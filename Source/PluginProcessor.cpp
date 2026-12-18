@@ -240,7 +240,7 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 
 juce::AudioProcessorEditor* SatEqCompLAudioProcessor::createEditor()
 {
-    return new SatEqCompLAudioProcessorEditor (*this);
+    return new juce::GenericAudioProcessorEditor (*this);
 }
 
 void SatEqCompLAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
