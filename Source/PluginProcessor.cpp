@@ -400,6 +400,90 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
         grMin.store (blockGrMin, std::memory_order_relaxed);
 }
 
+juce::File SatEqCompLAudioProcessor::getPresetFolder() const
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("DMIND").getChildFile ("SatEqCompL").getChildFile ("Presets");
+}
+
+juce::StringArray SatEqCompLAudioProcessor::getPresetNames() const
+{
+    juce::StringArray names;
+    const auto dir = getPresetFolder();
+
+    if (dir.isDirectory())
+        for (const auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.satpreset"))
+            names.add (f.getFileNameWithoutExtension());
+
+    names.sortNatural();
+    return names;
+}
+
+bool SatEqCompLAudioProcessor::savePreset (const juce::String& name)
+{
+    const auto clean = juce::File::createLegalFileName (name.trim());
+    if (clean.isEmpty())
+        return false;
+
+    const auto dir = getPresetFolder();
+    if (! dir.createDirectory().wasOk())
+        return false;
+
+    auto xml = apvts.copyState().createXml();
+    if (xml == nullptr)
+        return false;
+
+    return xml->writeTo (dir.getChildFile (clean + ".satpreset"));
+}
+
+bool SatEqCompLAudioProcessor::loadPreset (const juce::String& name)
+{
+    const auto file = getPresetFolder().getChildFile (name + ".satpreset");
+    if (! file.existsAsFile())
+        return false;
+
+    if (auto xml = juce::XmlDocument::parse (file))
+    {
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void SatEqCompLAudioProcessor::resetToDefaults()
+{
+    for (auto* p : getParameters())
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->getDefaultValue());
+        p->endChangeGesture();
+    }
+}
+
+void SatEqCompLAudioProcessor::switchAB (int slotIndex)
+{
+    slotIndex = juce::jlimit (0, 1, slotIndex);
+    if (slotIndex == abActive)
+        return;
+
+    abState[abActive] = apvts.copyState();
+
+    if (! abState[slotIndex].isValid())
+        abState[slotIndex] = abState[abActive].createCopy();
+
+    abActive = slotIndex;
+    apvts.replaceState (abState[slotIndex].createCopy());
+}
+
+void SatEqCompLAudioProcessor::copyActiveToOtherAB()
+{
+    abState[1 - abActive] = apvts.copyState();
+}
+
 juce::AudioProcessorEditor* SatEqCompLAudioProcessor::createEditor()
 {
     return new SatEqCompLAudioProcessorEditor (*this);
