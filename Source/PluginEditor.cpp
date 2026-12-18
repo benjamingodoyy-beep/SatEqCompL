@@ -650,6 +650,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     setupToggle (limBypassBtn, "", true);
     setupToggle (softClipBtn, "SOFT CLIP", false);
     setupToggle (bypassAllBtn, "Bypass", true);
+    setupToggle (widthBypassBtn, "", true);
 
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
     aEq   = std::make_unique<BA> (ap, "eq_bypass", eqBypassBtn);
@@ -657,6 +658,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     aLim  = std::make_unique<BA> (ap, "lim_bypass", limBypassBtn);
     aSoft = std::make_unique<BA> (ap, "lim_softclip", softClipBtn);
     aAll  = std::make_unique<BA> (ap, "bypass_all", bypassAllBtn);
+    aWidth = std::make_unique<BA> (ap, "width_bypass", widthBypassBtn);
 
     {
         const juce::StringArray types { "Bell", "Low Shelf", "High Shelf", "Notch", "High Pass", "Low Pass" };
@@ -684,10 +686,15 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
             aSlope[b] = std::make_unique<CA> (ap, "eq" + n + "_slope", slopeCombo[b]);
             aSlot[b]  = std::make_unique<CA> (ap, "slot" + n, slotCombo[b]);
 
+            slotLed[b].setComponentID ("led");
+            addAndMakeVisible (slotLed[b]);
+
             slotCombo[b].onChange = [this, b] { onSlotChanged (b); };
             lastSlot[b] = slotCombo[b].getSelectedItemIndex();
             slopeCombo[b].setVisible (typeCombo[b].getSelectedItemIndex() >= 4);
         }
+
+        refreshSlotLeds();
     }
 
     setResizable (true, true);
@@ -702,6 +709,23 @@ SatEqCompLAudioProcessorEditor::~SatEqCompLAudioProcessorEditor()
 {
     stopTimer();
     setLookAndFeel (nullptr);
+}
+
+void SatEqCompLAudioProcessorEditor::refreshSlotLeds()
+{
+    static const char* ids[] = { "eq_bypass", "sat_bypass", "lim_bypass", "width_bypass" };
+    using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
+
+    for (int s = 0; s < 4; ++s)
+    {
+        const int m = juce::jlimit (0, 3, slotCombo[s].getSelectedItemIndex());
+        if (m != ledModule[s])
+        {
+            aSlotLed[s].reset();
+            aSlotLed[s] = std::make_unique<BA> (proc.apvts, ids[m], slotLed[s]);
+            ledModule[s] = m;
+        }
+    }
 }
 
 void SatEqCompLAudioProcessorEditor::onSlotChanged (int index)
@@ -724,6 +748,7 @@ void SatEqCompLAudioProcessorEditor::onSlotChanged (int index)
 
     lastSlot[index] = newValue;
     swapping = false;
+    refreshSlotLeds();
 }
 
 void SatEqCompLAudioProcessorEditor::drawPanel (juce::Graphics& g, juce::Rectangle<int> r,
@@ -763,7 +788,7 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     drawPanel (g, R (715, 344, 282, 165), "SATURATOR", true);
 
     auto vp = R (334, 332, 357, 178);
-    drawPanel (g, vp, "Vectorscope", false);
+    drawPanel (g, vp, "Vectorscope / Width", true);
 
     auto bar = R (27, 526, 970, 34).toFloat();
     g.setColour (panelColour);
@@ -774,12 +799,16 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (dimColour);
     g.setFont (14.0f * s);
     g.drawText ("Limiter GR: " + juce::String (grDb, 1) + " dB",
-                bar.withTrimmedRight (16.0f * s), juce::Justification::centredRight);
+                bar.withTrimmedRight (150.0f * s), juce::Justification::centredRight);
+
+    g.setColour (SatLookAndFeel::accent());
+    g.setFont (17.0f * s);
+    g.drawText ("prod. DMIND", bar.withTrimmedRight (16.0f * s), juce::Justification::centredRight);
 
     g.setColour (textColour);
     g.drawText ("Orden:", R (205, 531, 80, 24), juce::Justification::centredRight);
     for (int i = 0; i < 3; ++i)
-        g.drawText (">", R (290.0f + (float) i * 135.0f + 110.0f, 531, 25, 24), juce::Justification::centred);
+        g.drawText (">", R (290.0f + (float) i * 135.0f + 114.0f, 531, 21, 24), juce::Justification::centred);
 }
 
 void SatEqCompLAudioProcessorEditor::resized()
@@ -819,6 +848,7 @@ void SatEqCompLAudioProcessorEditor::resized()
     scopeRight.setBounds (R (177, 426, 138, 84));
 
     bypassAllBtn.setBounds (R (40, 531, 140, 24));
+    widthBypassBtn.setBounds (R (344, 339, 24, 24));
 
     for (int b = 0; b < 4; ++b)
     {
@@ -826,7 +856,8 @@ void SatEqCompLAudioProcessorEditor::resized()
         bandLabel[b].setBounds (R (gx, 100, 16, 22));
         typeCombo[b].setBounds (R (gx + 18.0f, 100, 76, 22));
         slopeCombo[b].setBounds (R (gx + 98.0f, 100, 40, 22));
-        slotCombo[b].setBounds (R (290.0f + (float) b * 135.0f, 531, 110, 24));
+        slotLed[b].setBounds (R (290.0f + (float) b * 135.0f, 531, 22, 24));
+        slotCombo[b].setBounds (R (290.0f + (float) b * 135.0f + 24.0f, 531, 90, 24));
     }
 }
 
@@ -873,6 +904,8 @@ void SatEqCompLAudioProcessorEditor::timerCallback()
     if (! swapping)
         for (int b = 0; b < 4; ++b)
             lastSlot[b] = slotCombo[b].getSelectedItemIndex();
+
+    refreshSlotLeds();
 
     for (int b = 0; b < 4; ++b)
         slopeCombo[b].setVisible (typeCombo[b].getSelectedItemIndex() >= 4);
