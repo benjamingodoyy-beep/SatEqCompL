@@ -103,6 +103,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SatEqCompLAudioProcessor::cr
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_release", 1 }, "Release (ms)", NR (10.0f, 1000.0f, 0.1f, 0.4f), 100.0f));
     layout.add (std::make_unique<BP> (juce::ParameterID { "lim_softclip", 1 }, "Soft Clip", false));
 
+    layout.add (std::make_unique<BP> (juce::ParameterID { "width_bypass", 1 }, "Width Bypass", false));
     layout.add (std::make_unique<FP> (juce::ParameterID { "stereo_width", 1 }, "Stereo Width", NR (0.0f, 2.0f, 0.001f), 1.0f));
 
     return layout;
@@ -139,6 +140,7 @@ SatEqCompLAudioProcessor::SatEqCompLAudioProcessor()
     limRel    = apvts.getRawParameterValue ("lim_release");
     limSoft   = apvts.getRawParameterValue ("lim_softclip");
     width     = apvts.getRawParameterValue ("stereo_width");
+    widthBypass = apvts.getRawParameterValue ("width_bypass");
 }
 
 void SatEqCompLAudioProcessor::prepareToPlay (double sampleRate, int)
@@ -236,6 +238,7 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     const bool satOn = satBypass->load() < 0.5f;
     const bool limOn = limBypass->load() < 0.5f;
     const bool soft  = limSoft->load()   > 0.5f;
+    const bool widthOn = widthBypass->load() < 0.5f;
 
     if (eqOn)
         updateEq();
@@ -369,10 +372,13 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 
                 default:
                 {
-                    const float mid  = 0.5f * (l + r);
-                    const float side = 0.5f * (l - r) * w;
-                    l = mid + side;
-                    r = mid - side;
+                    if (widthOn)
+                    {
+                        const float mid  = 0.5f * (l + r);
+                        const float side = 0.5f * (l - r) * w;
+                        l = mid + side;
+                        r = mid - side;
+                    }
                     break;
                 }
             }
