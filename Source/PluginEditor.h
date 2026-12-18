@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include <array>
+#include <vector>
 
 //==============================================================================
 class SatLookAndFeel : public juce::LookAndFeel_V4
@@ -20,6 +21,18 @@ public:
                            bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 
     static juce::Colour accent() { return juce::Colour (0xff39c6e6); }
+};
+
+//==============================================================================
+class IconButton : public juce::Button
+{
+public:
+    enum Type { Undo, Redo, Save, Prev, Next };
+    explicit IconButton (Type t) : juce::Button ("icon"), type (t) {}
+    void paintButton (juce::Graphics&, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
+
+private:
+    Type type;
 };
 
 //==============================================================================
@@ -131,6 +144,25 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> aSlotLed[4];
     int ledModule[4] { -1, -1, -1, -1 };
     void refreshSlotLeds();
+
+    IconButton prevBtn { IconButton::Prev }, nextBtn { IconButton::Next }, saveBtn { IconButton::Save };
+    IconButton undoBtn { IconButton::Undo }, redoBtn { IconButton::Redo };
+    juce::ComboBox presetCombo;
+    juce::StringArray presetList;
+    juce::ToggleButton abA, abB, abCopy;
+
+    void refreshPresets (const juce::String& select);
+    void loadPresetId (int id);
+    void stepPreset (int delta);
+    void promptSavePreset();
+    void updateAbUi();
+
+    juce::ValueTree lastSnap;
+    std::vector<juce::ValueTree> undoStack, redoStack;
+    void trackUndo();
+    void doUndo();
+    void doRedo();
+    void updateUndoButtons();
 
     juce::Label bandLabel[4];
     juce::ComboBox typeCombo[4], slopeCombo[4], slotCombo[4];
