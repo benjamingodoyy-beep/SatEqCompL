@@ -7,6 +7,12 @@ namespace
 {
     const float defFreq[4] = { 100.0f, 500.0f, 2500.0f, 8000.0f };
     const float defQ[4]    = { 0.707f, 1.0f, 1.0f, 0.707f };
+
+    void raisePeak (std::atomic<float>& a, float v)
+    {
+        if (v > a.load (std::memory_order_relaxed))
+            a.store (v, std::memory_order_relaxed);
+    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout SatEqCompLAudioProcessor::createLayout()
@@ -151,6 +157,9 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     if (buffer.getNumChannels() < 2 || bypassAll->load() > 0.5f)
         return;
 
+    raisePeak (inPeakL, buffer.getMagnitude (0, 0, numSamples));
+    raisePeak (inPeakR, buffer.getMagnitude (1, 0, numSamples));
+
     const bool eqOn  = eqBypass->load()  < 0.5f;
     const bool satOn = satBypass->load() < 0.5f;
     const bool limOn = limBypass->load() < 0.5f;
@@ -172,6 +181,9 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 
     float* left  = buffer.getWritePointer (0);
     float* right = buffer.getWritePointer (1);
+
+    const int scopePos = scopeWritePos.load();
+    float blockGrMin = 1.0f;
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -225,6 +237,7 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 
             l = juce::jlimit (-1.0f, 1.0f, l * limState);
             r = juce::jlimit (-1.0f, 1.0f, r * limState);
+            blockGrMin = juce::jmin (blockGrMin, limState);
         }
         else
         {
@@ -235,12 +248,23 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
         const float side = 0.5f * (l - r) * w;
         left[i]  = mid + side;
         right[i] = mid - side;
+
+        const size_t sp = (size_t) ((scopePos + i) & (scopeSize - 1));
+        scopeL[sp].store (left[i], std::memory_order_relaxed);
+        scopeR[sp].store (right[i], std::memory_order_relaxed);
     }
+
+    scopeWritePos.store ((scopePos + numSamples) & (scopeSize - 1));
+    raisePeak (outPeakL, buffer.getMagnitude (0, 0, numSamples));
+    raisePeak (outPeakR, buffer.getMagnitude (1, 0, numSamples));
+
+    if (blockGrMin < grMin.load (std::memory_order_relaxed))
+        grMin.store (blockGrMin, std::memory_order_relaxed);
 }
 
 juce::AudioProcessorEditor* SatEqCompLAudioProcessor::createEditor()
 {
-    return new juce::GenericAudioProcessorEditor (*this);
+    return new SatEqCompLAudioProcessorEditor (*this);
 }
 
 void SatEqCompLAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
