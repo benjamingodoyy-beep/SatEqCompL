@@ -46,6 +46,8 @@ private:
     float yToGain (float y) const;
     int findNode (juce::Point<float> pos) const;
     float getValue (const juce::String& id) const;
+    int getType (int band) const;
+    float nodeGain (int band) const;
     void setParam (const juce::String& id, float value);
     void gesture (int band, bool begin);
 
@@ -116,11 +118,18 @@ private:
     LevelMeter inMeter, outMeter;
     ScopeView scopeLeft, scopeRight, vectorView;
 
-    KnobControl limGain, limThr, limAtk, limRel;
+    KnobControl limGain, limThr, limCeil, limAtk, limRel;
     KnobControl satPre, satPost, satDrive, satWet;
     KnobControl widthCtl;
 
     juce::ToggleButton eqBypassBtn, satBypassBtn, limBypassBtn, softClipBtn, bypassAllBtn;
+
+    juce::Label bandLabel[4];
+    juce::ComboBox typeCombo[4], slopeCombo[4], slotCombo[4];
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> aType[4], aSlope[4], aSlot[4];
+    int lastSlot[4] { 0, 1, 2, 3 };
+    bool swapping = false;
+    void onSlotChanged (int index);
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> aEq, aSat, aLim, aSoft, aAll;
 
