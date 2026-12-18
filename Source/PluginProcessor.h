@@ -85,6 +85,7 @@ private:
     std::atomic<float>* limRel = nullptr;
     std::atomic<float>* limSoft = nullptr;
     std::atomic<float>* width = nullptr;
+    std::atomic<float>* widthBypass = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SatEqCompLAudioProcessor)
 };
