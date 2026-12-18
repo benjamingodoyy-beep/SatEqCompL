@@ -209,6 +209,89 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
     }
 }
 
+void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    auto b = getLocalBounds().toFloat().reduced (1.0f);
+    const bool en = isEnabled();
+
+    juce::ColourGradient bgr (down ? juce::Colour (0xff141a22) : juce::Colour (0xff2c3644), b.getX(), b.getY(),
+                              juce::Colour (0xff181e27), b.getX(), b.getBottom(), false);
+    g.setGradientFill (bgr);
+    g.fillRoundedRectangle (b, 5.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
+    g.drawRoundedRectangle (b.reduced (1.0f), 4.0f, 1.0f);
+    g.setColour (over && en ? SatLookAndFeel::accent().darker (0.3f) : borderColour);
+    g.drawRoundedRectangle (b, 5.0f, 1.0f);
+
+    const juce::Colour col = ! en ? juce::Colour (0xff4a5360)
+                                  : (over ? SatLookAndFeel::accent() : juce::Colour (0xffd8e2ee));
+    g.setColour (col);
+
+    const auto c = b.getCentre();
+    const float r = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
+    const juce::PathStrokeType st (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    const float pi = juce::MathConstants<float>::pi;
+
+    switch (type)
+    {
+        case Undo:
+        case Redo:
+        {
+            const float rr = r * 0.5f;
+            const float a0 = type == Undo ? -0.55f * pi : -0.70f * pi;
+            const float a1 = type == Undo ?  0.70f * pi :  0.55f * pi;
+
+            juce::Path arc;
+            arc.addCentredArc (c.x, c.y + 1.0f, rr, rr, 0.0f, a0, a1, true);
+            g.strokePath (arc, st);
+
+            const float ha = type == Undo ? a0 : a1;
+            const float px = c.x + rr * std::sin (ha);
+            const float py = c.y + 1.0f - rr * std::cos (ha);
+            float dx = std::cos (ha), dy = std::sin (ha);
+            if (type == Undo) { dx = -dx; dy = -dy; }
+
+            const float hl = r * 0.55f, hw = r * 0.38f;
+            juce::Path head;
+            head.addTriangle (px + dx * hl, py + dy * hl,
+                              px - dy * hw, py + dx * hw,
+                              px + dy * hw, py - dx * hw);
+            g.fillPath (head);
+            break;
+        }
+
+        case Save:
+        {
+            auto f = juce::Rectangle<float> (r * 1.1f, r * 1.1f).withCentre (c);
+            g.drawRoundedRectangle (f, 2.0f, 1.6f);
+            g.fillRect (f.getX() + f.getWidth() * 0.25f, f.getY() + 1.5f, f.getWidth() * 0.5f, f.getHeight() * 0.3f);
+            g.drawRect (f.getX() + f.getWidth() * 0.25f, f.getBottom() - f.getHeight() * 0.45f,
+                        f.getWidth() * 0.5f, f.getHeight() * 0.35f, 1.4f);
+            break;
+        }
+
+        case Prev:
+        {
+            juce::Path p;
+            p.startNewSubPath (c.x + r * 0.2f, c.y - r * 0.45f);
+            p.lineTo (c.x - r * 0.2f, c.y);
+            p.lineTo (c.x + r * 0.2f, c.y + r * 0.45f);
+            g.strokePath (p, st);
+            break;
+        }
+
+        case Next:
+        {
+            juce::Path p;
+            p.startNewSubPath (c.x - r * 0.2f, c.y - r * 0.45f);
+            p.lineTo (c.x + r * 0.2f, c.y);
+            p.lineTo (c.x - r * 0.2f, c.y + r * 0.45f);
+            g.strokePath (p, st);
+            break;
+        }
+    }
+}
+
 //==============================================================================
 EqDisplay::EqDisplay (SatEqCompLAudioProcessor& p) : proc (p)
 {
@@ -761,6 +844,40 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
         refreshSlotLeds();
     }
 
+    {
+        auto setupBar = [this] (juce::ToggleButton& b, const juce::String& text)
+        {
+            b.setButtonText (text);
+            addAndMakeVisible (b);
+        };
+
+        setupBar (abA, "A");
+        setupBar (abB, "B");
+        setupBar (abCopy, "A>B");
+        abA.setRadioGroupId (7001);
+        abB.setRadioGroupId (7001);
+        abCopy.setClickingTogglesState (false);
+
+        abA.onClick = [this] { if (abA.getToggleState()) { proc.switchAB (0); updateAbUi(); } };
+        abB.onClick = [this] { if (abB.getToggleState()) { proc.switchAB (1); updateAbUi(); } };
+        abCopy.onClick = [this] { proc.copyActiveToOtherAB(); };
+        updateAbUi();
+
+        for (auto* c : std::initializer_list<juce::Component*> { &prevBtn, &nextBtn, &saveBtn, &undoBtn, &redoBtn, &presetCombo })
+            addAndMakeVisible (*c);
+
+        prevBtn.onClick = [this] { stepPreset (-1); };
+        nextBtn.onClick = [this] { stepPreset (1); };
+        saveBtn.onClick = [this] { promptSavePreset(); };
+        undoBtn.onClick = [this] { doUndo(); };
+        redoBtn.onClick = [this] { doRedo(); };
+        presetCombo.onChange = [this] { loadPresetId (presetCombo.getSelectedId()); };
+
+        refreshPresets ({});
+        lastSnap = proc.apvts.copyState();
+        updateUndoButtons();
+    }
+
     setResizable (true, true);
     setResizeLimits (768, 432, 2048, 1152);
     getConstrainer()->setFixedAspectRatio (16.0 / 9.0);
@@ -773,6 +890,133 @@ SatEqCompLAudioProcessorEditor::~SatEqCompLAudioProcessorEditor()
 {
     stopTimer();
     setLookAndFeel (nullptr);
+}
+
+void SatEqCompLAudioProcessorEditor::updateAbUi()
+{
+    const bool isA = proc.getActiveAB() == 0;
+    abA.setToggleState (isA, juce::dontSendNotification);
+    abB.setToggleState (! isA, juce::dontSendNotification);
+    abCopy.setButtonText (isA ? juce::String::fromUTF8 ("A\xe2\x86\x92" "B")
+                              : juce::String::fromUTF8 ("B\xe2\x86\x92" "A"));
+}
+
+void SatEqCompLAudioProcessorEditor::refreshPresets (const juce::String& select)
+{
+    presetList = proc.getPresetNames();
+    presetCombo.clear (juce::dontSendNotification);
+    presetCombo.addItem ("Default Master", 1);
+    presetCombo.addSeparator();
+
+    for (int i = 0; i < presetList.size(); ++i)
+        presetCombo.addItem (presetList[i], i + 2);
+
+    const int idx = presetList.indexOf (select);
+    presetCombo.setSelectedId (idx >= 0 ? idx + 2 : 1, juce::dontSendNotification);
+}
+
+void SatEqCompLAudioProcessorEditor::loadPresetId (int id)
+{
+    if (id == 1)
+        proc.resetToDefaults();
+    else if (id >= 2 && id - 2 < presetList.size())
+        proc.loadPreset (presetList[id - 2]);
+}
+
+void SatEqCompLAudioProcessorEditor::stepPreset (int delta)
+{
+    const int count = presetList.size() + 1;
+    int cur = presetCombo.getSelectedId();
+    if (cur <= 0)
+        cur = 1;
+
+    const int next = (((cur - 1 + delta) % count) + count) % count + 1;
+    presetCombo.setSelectedId (next, juce::dontSendNotification);
+    loadPresetId (next);
+}
+
+void SatEqCompLAudioProcessorEditor::promptSavePreset()
+{
+    auto* w = new juce::AlertWindow ("Guardar preset", "Nombre del preset:",
+                                     juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("name", "", "");
+    w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+
+    juce::Component::SafePointer<SatEqCompLAudioProcessorEditor> safe (this);
+
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int result)
+    {
+        if (result != 1 || safe == nullptr)
+            return;
+
+        const auto name = juce::File::createLegalFileName (w->getTextEditorContents ("name").trim());
+        if (name.isEmpty())
+            return;
+
+        if (safe->proc.savePreset (name))
+            safe->refreshPresets (name);
+    }), true);
+}
+
+void SatEqCompLAudioProcessorEditor::updateUndoButtons()
+{
+    undoBtn.setEnabled (! undoStack.empty());
+    redoBtn.setEnabled (! redoStack.empty());
+}
+
+void SatEqCompLAudioProcessorEditor::trackUndo()
+{
+    if (juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown())
+        return;
+
+    auto now = proc.apvts.copyState();
+
+    if (! lastSnap.isValid())
+    {
+        lastSnap = now;
+        return;
+    }
+
+    if (! now.isEquivalentTo (lastSnap))
+    {
+        undoStack.push_back (lastSnap);
+        if (undoStack.size() > 100)
+            undoStack.erase (undoStack.begin());
+
+        redoStack.clear();
+        lastSnap = now;
+    }
+
+    updateUndoButtons();
+}
+
+void SatEqCompLAudioProcessorEditor::doUndo()
+{
+    if (undoStack.empty())
+        return;
+
+    redoStack.push_back (lastSnap);
+    auto target = undoStack.back();
+    undoStack.pop_back();
+
+    proc.apvts.replaceState (target.createCopy());
+    lastSnap = proc.apvts.copyState();
+    updateUndoButtons();
+}
+
+void SatEqCompLAudioProcessorEditor::doRedo()
+{
+    if (redoStack.empty())
+        return;
+
+    undoStack.push_back (lastSnap);
+    auto target = redoStack.back();
+    redoStack.pop_back();
+
+    proc.apvts.replaceState (target.createCopy());
+    lastSnap = proc.apvts.copyState();
+    updateUndoButtons();
 }
 
 void SatEqCompLAudioProcessorEditor::refreshSlotLeds()
@@ -898,6 +1142,13 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
                 bar.withTrimmedRight (165.0f * s), juce::Justification::centredRight);
 
     {
+        paintPanelBackground (g, R (330, 14, 580, 42).toFloat());
+        g.setColour (borderColour);
+        g.drawVerticalLine (juce::roundToInt (668.0f * s), 22.0f * s, 48.0f * s);
+        g.drawVerticalLine (juce::roundToInt (816.0f * s), 22.0f * s, 48.0f * s);
+    }
+
+    {
         const auto badge = R (867, 532, 118, 22).toFloat();
         g.setColour (SatLookAndFeel::accent().withAlpha (0.12f));
         g.fillRoundedRectangle (badge, 6.0f * s);
@@ -962,6 +1213,16 @@ void SatEqCompLAudioProcessorEditor::resized()
         slotLed[b].setBounds (R (290.0f + (float) b * 135.0f, 531, 22, 24));
         slotCombo[b].setBounds (R (290.0f + (float) b * 135.0f + 24.0f, 531, 90, 24));
     }
+
+    prevBtn.setBounds (R (338, 20, 28, 30));
+    presetCombo.setBounds (R (370, 20, 220, 30));
+    nextBtn.setBounds (R (594, 20, 28, 30));
+    saveBtn.setBounds (R (626, 20, 32, 30));
+    abA.setBounds (R (680, 20, 32, 30));
+    abB.setBounds (R (716, 20, 32, 30));
+    abCopy.setBounds (R (752, 20, 54, 30));
+    undoBtn.setBounds (R (826, 20, 32, 30));
+    redoBtn.setBounds (R (862, 20, 32, 30));
 }
 
 void SatEqCompLAudioProcessorEditor::timerCallback()
@@ -1012,6 +1273,8 @@ void SatEqCompLAudioProcessorEditor::timerCallback()
 
     for (int b = 0; b < 4; ++b)
         slopeCombo[b].setVisible (typeCombo[b].getSelectedItemIndex() >= 4);
+
+    trackUndo();
 
     eqDisplay.repaint();
     scopeLeft.repaint();
