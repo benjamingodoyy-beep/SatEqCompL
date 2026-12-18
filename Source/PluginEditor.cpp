@@ -1155,9 +1155,8 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawRoundedRectangle (bar.reduced (0.5f), 8.0f, 1.5f);
 
     g.setColour (dimColour);
-    g.setFont (14.0f * s);
-    g.drawText ("Limiter GR: " + juce::String (grDb, 1) + " dB",
-                bar.withTrimmedRight (165.0f * s), juce::Justification::centredRight);
+    g.setFont (12.0f * s);
+    g.drawText ("GR " + juce::String (grDb, 1) + " dB", R (792, 531, 70, 24), juce::Justification::centred);
 
     {
         paintPanelBackground (g, R (330, 14, 580, 42).toFloat());
@@ -1180,7 +1179,7 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (textColour);
     g.drawText ("Orden:", R (205, 531, 80, 24), juce::Justification::centredRight);
     for (int i = 0; i < 3; ++i)
-        g.drawText (">", R (290.0f + (float) i * 135.0f + 114.0f, 531, 21, 24), juce::Justification::centred);
+        g.drawText (">", R (290.0f + (float) i * 128.0f + 108.0f, 531, 20, 24), juce::Justification::centred);
 }
 
 void SatEqCompLAudioProcessorEditor::resized()
@@ -1228,8 +1227,8 @@ void SatEqCompLAudioProcessorEditor::resized()
         bandLabel[b].setBounds (R (gx, 104, 16, 22));
         typeCombo[b].setBounds (R (gx + 18.0f, 104, 72, 22));
         slopeCombo[b].setBounds (R (gx + 94.0f, 104, 36, 22));
-        slotLed[b].setBounds (R (290.0f + (float) b * 135.0f, 531, 22, 24));
-        slotCombo[b].setBounds (R (290.0f + (float) b * 135.0f + 24.0f, 531, 90, 24));
+        slotLed[b].setBounds (R (290.0f + (float) b * 128.0f, 531, 22, 24));
+        slotCombo[b].setBounds (R (290.0f + (float) b * 128.0f + 24.0f, 531, 84, 24));
     }
 
     prevBtn.setBounds (R (338, 20, 28, 30));
