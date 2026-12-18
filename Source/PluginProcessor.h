@@ -1,6 +1,8 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include <array>
+#include <atomic>
 
 class SatEqCompLAudioProcessor : public juce::AudioProcessor
 {
@@ -31,6 +33,12 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState apvts;
+
+    static constexpr int scopeSize = 2048;
+    std::array<std::atomic<float>, scopeSize> scopeL {}, scopeR {};
+    std::atomic<int> scopeWritePos { 0 };
+    std::atomic<float> inPeakL { 0.0f }, inPeakR { 0.0f }, outPeakL { 0.0f }, outPeakR { 0.0f };
+    std::atomic<float> grMin { 1.0f };
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
