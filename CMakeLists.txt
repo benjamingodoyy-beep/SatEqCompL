@@ -1,0 +1,56 @@
+cmake_minimum_required(VERSION 3.22)
+project(SatEqCompL VERSION 0.1.0)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# JUCE se descarga automaticamente con una version fija (estable)
+include(FetchContent)
+FetchContent_Declare(JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG 8.0.4
+    GIT_SHALLOW ON)
+FetchContent_MakeAvailable(JUCE)
+
+# Formatos: siempre VST3. AAX solo si existe AAX_SDK_PATH (etapa 7)
+set(SEC_FORMATS VST3)
+if(DEFINED ENV{AAX_SDK_PATH} OR DEFINED AAX_SDK_PATH)
+    if(DEFINED ENV{AAX_SDK_PATH})
+        set(AAX_SDK_PATH $ENV{AAX_SDK_PATH})
+    endif()
+    juce_set_aax_sdk_path("${AAX_SDK_PATH}")
+    list(APPEND SEC_FORMATS AAX)
+    message(STATUS "AAX activado con SDK en: ${AAX_SDK_PATH}")
+else()
+    message(STATUS "AAX_SDK_PATH no definido: se compila solo VST3")
+endif()
+
+juce_add_plugin(SatEqCompL
+    COMPANY_NAME "SatEqCompL"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    PLUGIN_MANUFACTURER_CODE Sqcl
+    PLUGIN_CODE Sqc1
+    FORMATS ${SEC_FORMATS}
+    PRODUCT_NAME "SatEqCompL")
+
+target_sources(SatEqCompL PRIVATE
+    Source/PluginProcessor.cpp
+    Source/PluginProcessor.h
+    Source/PluginEditor.cpp
+    Source/PluginEditor.h)
+
+target_compile_definitions(SatEqCompL PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0)
+
+target_link_libraries(SatEqCompL
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags)

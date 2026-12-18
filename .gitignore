@@ -1,0 +1,12 @@
+build/
+out/
+.vs/
+.vscode/
+*.user
+*.suo
+CMakeUserPresets.json
+# Nunca subir el AAX SDK ni credenciales
+AAX_SDK/
+*.p12
+*.pfx
+.env
