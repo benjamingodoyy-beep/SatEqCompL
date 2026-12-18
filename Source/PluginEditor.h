@@ -124,6 +124,14 @@ private:
 
     juce::ToggleButton eqBypassBtn, satBypassBtn, limBypassBtn, softClipBtn, bypassAllBtn;
 
+    juce::ToggleButton widthBypassBtn;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> aWidth;
+
+    juce::ToggleButton slotLed[4];
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> aSlotLed[4];
+    int ledModule[4] { -1, -1, -1, -1 };
+    void refreshSlotLeds();
+
     juce::Label bandLabel[4];
     juce::ComboBox typeCombo[4], slopeCombo[4], slotCombo[4];
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> aType[4], aSlope[4], aSlot[4];
