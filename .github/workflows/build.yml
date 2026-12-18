@@ -16,8 +16,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configurar CMake
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+      - name: Configurar CMake (con reintentos)
+        shell: pwsh
+        run: |
+          $ok = $false
+          for ($i = 1; $i -le 3; $i++) {
+            cmake -B build -G "Visual Studio 17 2022" -A x64
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+            Write-Host "Fallo la configuracion, reintento $i de 3"
+            Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 15
+          }
+          if (-not $ok) { throw "No se pudo configurar CMake" }
 
       - name: Compilar (Release)
         run: cmake --build build --config Release --parallel
@@ -28,15 +38,58 @@ jobs:
           $vst = Get-ChildItem -Path build -Recurse -Directory -Filter "SatEqCompL.vst3" | Select-Object -First 1
           if (-not $vst) { throw "No se encontro SatEqCompL.vst3" }
           Compress-Archive -Path $vst.FullName -DestinationPath SatEqCompL-win-vst3.zip
+          New-Item -ItemType Directory -Force -Path stage | Out-Null
+          Copy-Item -Path $vst.FullName -Destination stage -Recurse
 
-      - name: Subir artefacto
+      - name: Instalar Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Crear instalador de Windows
+        shell: pwsh
+        run: |
+          $ws = $env:GITHUB_WORKSPACE
+          $iss = @"
+          [Setup]
+          AppId={{7C3E5B1A-4D2F-4E8A-9B6C-2F1D8A5E3C90}
+          AppName=SatEqCompL
+          AppVersion=1.0.0
+          AppPublisher=DMIND
+          DefaultDirName={commoncf64}\VST3
+          DisableDirPage=yes
+          DisableProgramGroupPage=yes
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          PrivilegesRequired=admin
+          OutputDir=$ws\installer
+          OutputBaseFilename=SatEqCompL-Setup
+          Compression=lzma2
+          SolidCompression=yes
+
+          [Files]
+          Source: "$ws\stage\SatEqCompL.vst3\*"; DestDir: "{commoncf64}\VST3\SatEqCompL.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
+          "@
+          Set-Content -Path installer.iss -Value $iss -Encoding UTF8
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Fallo Inno Setup" }
+          if (-not (Test-Path "installer\SatEqCompL-Setup.exe")) { throw "No se genero el instalador" }
+
+      - name: Subir artefacto (VST3 zip)
         uses: actions/upload-artifact@v4
         with:
           name: SatEqCompL-win-vst3
           path: SatEqCompL-win-vst3.zip
 
+      - name: Subir artefacto (instalador)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SatEqCompL-win-installer
+          path: installer/SatEqCompL-Setup.exe
+
       - name: Crear Release (solo con tag vX.Y.Z)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: SatEqCompL-win-vst3.zip
+          files: |
+            SatEqCompL-win-vst3.zip
+            installer/SatEqCompL-Setup.exe
