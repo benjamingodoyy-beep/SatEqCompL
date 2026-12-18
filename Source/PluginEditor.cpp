@@ -12,8 +12,17 @@ namespace
 
     float meterY (float db, juce::Rectangle<float> r)
     {
-        const float t = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
-        return r.getBottom() - t * r.getHeight();
+        static const float dbs[] = { 0.0f, -3.0f, -6.0f, -12.0f, -16.0f, -24.0f, -32.0f, -40.0f, -48.0f, -60.0f };
+        static const float pos[] = { 0.0f, 0.08f, 0.16f, 0.30f, 0.38f, 0.52f, 0.65f, 0.77f, 0.88f, 1.0f };
+
+        db = juce::jlimit (-60.0f, 0.0f, db);
+        int i = 0;
+        while (i < 8 && db < dbs[i + 1])
+            ++i;
+
+        const float t = (db - dbs[i]) / (dbs[i + 1] - dbs[i]);
+        const float p = pos[i] + t * (pos[i + 1] - pos[i]);
+        return r.getY() + p * r.getHeight();
     }
 }
 
@@ -24,6 +33,14 @@ SatLookAndFeel::SatLookAndFeel()
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     setColour (juce::Slider::textBoxBackgroundColourId, plotColour);
     setColour (juce::Label::textColourId, textColour);
+    setColour (juce::ComboBox::backgroundColourId, plotColour);
+    setColour (juce::ComboBox::textColourId, textColour);
+    setColour (juce::ComboBox::outlineColourId, borderColour);
+    setColour (juce::ComboBox::arrowColourId, accent());
+    setColour (juce::PopupMenu::backgroundColourId, panelColour);
+    setColour (juce::PopupMenu::textColourId, textColour);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, accent().darker (0.6f));
+    setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
 }
 
 void SatLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -135,7 +152,7 @@ EqDisplay::EqDisplay (SatEqCompLAudioProcessor& p) : proc (p)
 juce::Rectangle<float> EqDisplay::plotArea() const
 {
     return getLocalBounds().toFloat().withTrimmedLeft (46.0f).withTrimmedRight (14.0f)
-                                     .withTrimmedTop (34.0f).withTrimmedBottom (26.0f);
+                                     .withTrimmedTop (62.0f).withTrimmedBottom (26.0f);
 }
 
 float EqDisplay::freqToX (float f) const
@@ -187,6 +204,16 @@ void EqDisplay::gesture (int band, bool begin)
     }
 }
 
+int EqDisplay::getType (int band) const
+{
+    return (int) std::lround (getValue ("eq" + juce::String (band + 1) + "_type"));
+}
+
+float EqDisplay::nodeGain (int band) const
+{
+    return getType (band) >= 3 ? 0.0f : getValue ("eq" + juce::String (band + 1) + "_gain");
+}
+
 int EqDisplay::findNode (juce::Point<float> pos) const
 {
     int best = -1;
@@ -196,7 +223,7 @@ int EqDisplay::findNode (juce::Point<float> pos) const
     {
         const juce::String n = juce::String (b + 1);
         juce::Point<float> c (freqToX (getValue ("eq" + n + "_freq")),
-                              gainToY (getValue ("eq" + n + "_gain")));
+                              gainToY (nodeGain (b)));
         const float d = c.getDistanceFrom (pos);
         if (d < bestDist)
         {
@@ -221,7 +248,8 @@ void EqDisplay::mouseDrag (const juce::MouseEvent& e)
 
     const juce::String n = juce::String (dragNode + 1);
     setParam ("eq" + n + "_freq", xToFreq (e.position.x));
-    setParam ("eq" + n + "_gain", yToGain (e.position.y));
+    if (getType (dragNode) < 3)
+        setParam ("eq" + n + "_gain", yToGain (e.position.y));
     repaint();
 }
 
@@ -334,17 +362,15 @@ void EqDisplay::paint (juce::Graphics& g)
     }
 
     const bool eqOn = getValue ("eq_bypass") < 0.5f;
-    juce::dsp::IIR::Coefficients<float>::Ptr coeffs[4];
+    juce::dsp::IIR::Coefficients<float>::Ptr coeffs[4][4];
+    int stageCount[4] = { 1, 1, 1, 1 };
     for (int b = 0; b < 4; ++b)
     {
         const juce::String n = juce::String (b + 1);
-        const float f = juce::jlimit (20.0f, (float) (sr * 0.45), getValue ("eq" + n + "_freq"));
-        const float gl = juce::Decibels::decibelsToGain (getValue ("eq" + n + "_gain"));
-        const float q = getValue ("eq" + n + "_q");
-
-        if (b == 0)      coeffs[b] = juce::dsp::IIR::Coefficients<float>::makeLowShelf (sr, f, q, gl);
-        else if (b == 3) coeffs[b] = juce::dsp::IIR::Coefficients<float>::makeHighShelf (sr, f, q, gl);
-        else             coeffs[b] = juce::dsp::IIR::Coefficients<float>::makePeakFilter (sr, f, q, gl);
+        stageCount[b] = SatEqCompLAudioProcessor::makeBandCoefficients (
+            getType (b), (int) std::lround (getValue ("eq" + n + "_slope")), sr,
+            getValue ("eq" + n + "_freq"), getValue ("eq" + n + "_gain"), getValue ("eq" + n + "_q"),
+            coeffs[b]);
     }
 
     juce::Path curve;
@@ -355,7 +381,8 @@ void EqDisplay::paint (juce::Graphics& g)
         double mag = 1.0;
         if (eqOn)
             for (int b = 0; b < 4; ++b)
-                mag *= coeffs[b]->getMagnitudeForFrequency ((double) f, sr);
+                for (int k = 0; k < stageCount[b]; ++k)
+                    mag *= coeffs[b][k]->getMagnitudeForFrequency ((double) f, sr);
 
         const float db = juce::Decibels::gainToDecibels ((float) mag, -60.0f);
         const float y = gainToY (juce::jlimit (-18.0f, 18.0f, db));
@@ -370,7 +397,7 @@ void EqDisplay::paint (juce::Graphics& g)
     {
         const juce::String n = juce::String (b + 1);
         const float fr = getValue ("eq" + n + "_freq");
-        const float ga = getValue ("eq" + n + "_gain");
+        const float ga = nodeGain (b);
         const float cx = freqToX (fr);
         const float cy = gainToY (ga);
         const bool active = (b == hoverNode || b == dragNode);
@@ -385,10 +412,13 @@ void EqDisplay::paint (juce::Graphics& g)
 
         if (active)
         {
-            juce::String txt = juce::String ((int) fr) + " Hz   " + juce::String (ga, 1) + " dB   Q "
-                               + juce::String (getValue ("eq" + n + "_q"), 2);
-            auto tb = juce::Rectangle<float> (cx - 70.0f, cy - 36.0f, 140.0f, 18.0f);
-            tb = tb.withX (juce::jlimit (area.getX(), area.getRight() - 140.0f, tb.getX()));
+            const char* typeNames[] = { "Bell", "Low Shelf", "High Shelf", "Notch", "High Pass", "Low Pass" };
+            juce::String txt = juce::String (typeNames[juce::jlimit (0, 5, getType (b))]) + "  " + juce::String ((int) fr) + " Hz";
+            if (getType (b) < 3)
+                txt += "  " + juce::String (ga, 1) + " dB";
+            txt += "  Q " + juce::String (getValue ("eq" + n + "_q"), 2);
+            auto tb = juce::Rectangle<float> (cx - 100.0f, cy - 36.0f, 200.0f, 18.0f);
+            tb = tb.withX (juce::jlimit (area.getX(), area.getRight() - 200.0f, tb.getX()));
             g.setColour (juce::Colour (0xdd0b1018));
             g.fillRoundedRectangle (tb, 4.0f);
             g.setColour (textColour);
@@ -414,9 +444,11 @@ void LevelMeter::paint (juce::Graphics& g)
                                            .withTrimmedLeft (36.0f).withTrimmedRight (10.0f);
 
     g.setFont (10.0f);
-    for (float db : { 0.0f, -6.0f, -12.0f, -24.0f, -48.0f })
+    for (float db : { 0.0f, -3.0f, -6.0f, -12.0f, -16.0f, -24.0f, -32.0f, -40.0f, -48.0f, -60.0f })
     {
         const float y = meterY (db, area);
+        g.setColour (juce::Colour (0xff222c39));
+        g.drawHorizontalLine ((int) y, area.getX() - 3.0f, area.getRight());
         g.setColour (dimColour);
         g.drawText (juce::String ((int) db), juce::Rectangle<float> (2.0f, y - 6.0f, 32.0f, 12.0f),
                     juce::Justification::centredRight);
@@ -437,8 +469,8 @@ void LevelMeter::paint (juce::Graphics& g)
 
         juce::ColourGradient grad (juce::Colour (0xffe03a3a), 0.0f, bar.getY(),
                                    juce::Colour (0xff2fd04a), 0.0f, bar.getBottom(), false);
-        grad.addColour (0.12, juce::Colour (0xffe0c53a));
-        grad.addColour (0.35, juce::Colour (0xff2fd04a));
+        grad.addColour (0.16, juce::Colour (0xffe0c53a));
+        grad.addColour (0.30, juce::Colour (0xff2fd04a));
         g.setGradientFill (grad);
         g.fillRect (fill);
 
@@ -574,7 +606,8 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
 
     limGain.setup (*this, ap, "lim_gain", "Gain", vert);
     limThr.setup  (*this, ap, "lim_threshold", "Threshold", vert);
-    limAtk.setup  (*this, ap, "lim_attack", "Attack", rot);
+    limCeil.setup (*this, ap, "lim_ceiling", "Ceiling", vert);
+    limAtk.setup  (*this, ap, "lim_lookahead", "Lookahead", rot);
     limRel.setup  (*this, ap, "lim_release", "Release", rot);
     satPre.setup  (*this, ap, "sat_pregain", "Pre-Gain", rot);
     satPost.setup (*this, ap, "sat_postgain", "Post Gain", rot);
@@ -583,7 +616,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     widthCtl.setup (*this, ap, "stereo_width", "Stereo Width", juce::Slider::LinearHorizontal);
     widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
 
-    for (auto* k : { &limGain, &limThr, &satPre, &satPost })
+    for (auto* k : { &limGain, &limThr, &limCeil, &satPre, &satPost })
     {
         k->slider.setTextValueSuffix (" dB");
         k->slider.setNumDecimalPlacesToDisplay (1);
@@ -598,8 +631,11 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
         k->slider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
         k->slider.valueFromTextFunction = [] (const juce::String& t) { return t.getDoubleValue() / 100.0; };
     }
-    for (auto* k : { &limGain, &limThr, &limAtk, &limRel, &satPre, &satPost, &satDrive, &satWet, &widthCtl })
+    for (auto* k : { &limGain, &limThr, &limCeil, &limAtk, &limRel, &satPre, &satPost, &satDrive, &satWet, &widthCtl })
         k->slider.updateText();
+
+    for (auto* k : { &limGain, &limThr, &limCeil })
+        k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 56, 18);
 
     auto setupToggle = [this] (juce::ToggleButton& b, const juce::String& text, bool led)
     {
@@ -622,6 +658,38 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     aSoft = std::make_unique<BA> (ap, "lim_softclip", softClipBtn);
     aAll  = std::make_unique<BA> (ap, "bypass_all", bypassAllBtn);
 
+    {
+        const juce::StringArray types { "Bell", "Low Shelf", "High Shelf", "Notch", "High Pass", "Low Pass" };
+        const juce::StringArray slopes { "12", "24", "36", "48" };
+        const juce::StringArray mods { "EQ", "Saturator", "Limiter", "Width" };
+        using CA = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+
+        for (int b = 0; b < 4; ++b)
+        {
+            const juce::String n = juce::String (b + 1);
+
+            bandLabel[b].setText (n, juce::dontSendNotification);
+            bandLabel[b].setJustificationType (juce::Justification::centred);
+            bandLabel[b].setColour (juce::Label::textColourId, SatLookAndFeel::accent());
+            addAndMakeVisible (bandLabel[b]);
+
+            typeCombo[b].addItemList (types, 1);
+            slopeCombo[b].addItemList (slopes, 1);
+            slotCombo[b].addItemList (mods, 1);
+            addAndMakeVisible (typeCombo[b]);
+            addAndMakeVisible (slopeCombo[b]);
+            addAndMakeVisible (slotCombo[b]);
+
+            aType[b]  = std::make_unique<CA> (ap, "eq" + n + "_type", typeCombo[b]);
+            aSlope[b] = std::make_unique<CA> (ap, "eq" + n + "_slope", slopeCombo[b]);
+            aSlot[b]  = std::make_unique<CA> (ap, "slot" + n, slotCombo[b]);
+
+            slotCombo[b].onChange = [this, b] { onSlotChanged (b); };
+            lastSlot[b] = slotCombo[b].getSelectedItemIndex();
+            slopeCombo[b].setVisible (typeCombo[b].getSelectedItemIndex() >= 4);
+        }
+    }
+
     setResizable (true, true);
     setResizeLimits (768, 432, 2048, 1152);
     getConstrainer()->setFixedAspectRatio (16.0 / 9.0);
@@ -634,6 +702,28 @@ SatEqCompLAudioProcessorEditor::~SatEqCompLAudioProcessorEditor()
 {
     stopTimer();
     setLookAndFeel (nullptr);
+}
+
+void SatEqCompLAudioProcessorEditor::onSlotChanged (int index)
+{
+    if (swapping)
+        return;
+
+    swapping = true;
+    const int newValue = slotCombo[index].getSelectedItemIndex();
+    const int oldValue = lastSlot[index];
+
+    for (int j = 0; j < 4; ++j)
+    {
+        if (j != index && lastSlot[j] == newValue)
+        {
+            slotCombo[j].setSelectedItemIndex (oldValue, juce::sendNotificationSync);
+            lastSlot[j] = oldValue;
+        }
+    }
+
+    lastSlot[index] = newValue;
+    swapping = false;
 }
 
 void SatEqCompLAudioProcessorEditor::drawPanel (juce::Graphics& g, juce::Rectangle<int> r,
@@ -685,6 +775,11 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (14.0f * s);
     g.drawText ("Limiter GR: " + juce::String (grDb, 1) + " dB",
                 bar.withTrimmedRight (16.0f * s), juce::Justification::centredRight);
+
+    g.setColour (textColour);
+    g.drawText ("Orden:", R (205, 531, 80, 24), juce::Justification::centredRight);
+    for (int i = 0; i < 3; ++i)
+        g.drawText (">", R (290.0f + (float) i * 135.0f + 110.0f, 531, 25, 24), juce::Justification::centred);
 }
 
 void SatEqCompLAudioProcessorEditor::resized()
@@ -703,8 +798,9 @@ void SatEqCompLAudioProcessorEditor::resized()
     outMeter.setBounds (R (912, 72, 85, 242));
 
     limBypassBtn.setBounds (R (37, 79, 24, 24));
-    limGain.setBoundsTop (R (36, 112, 64, 152));
-    limThr.setBoundsTop (R (128, 112, 64, 152));
+    limGain.setBoundsTop (R (28, 112, 56, 152));
+    limThr.setBoundsTop (R (86, 112, 56, 152));
+    limCeil.setBoundsTop (R (144, 112, 56, 152));
     limAtk.setBoundsTop (R (33, 268, 72, 98));
     limRel.setBoundsTop (R (125, 268, 72, 98));
     softClipBtn.setBounds (R (60, 372, 110, 28));
@@ -723,6 +819,15 @@ void SatEqCompLAudioProcessorEditor::resized()
     scopeRight.setBounds (R (177, 426, 138, 84));
 
     bypassAllBtn.setBounds (R (40, 531, 140, 24));
+
+    for (int b = 0; b < 4; ++b)
+    {
+        const float gx = 232.0f + (float) b * 140.0f;
+        bandLabel[b].setBounds (R (gx, 100, 16, 22));
+        typeCombo[b].setBounds (R (gx + 18.0f, 100, 76, 22));
+        slopeCombo[b].setBounds (R (gx + 98.0f, 100, 40, 22));
+        slotCombo[b].setBounds (R (290.0f + (float) b * 135.0f, 531, 110, 24));
+    }
 }
 
 void SatEqCompLAudioProcessorEditor::timerCallback()
@@ -764,6 +869,13 @@ void SatEqCompLAudioProcessorEditor::timerCallback()
         const float db = juce::Decibels::gainToDecibels (fftData[i] / 512.0f, -120.0f);
         eqDisplay.spectrumDb[i] = eqDisplay.spectrumDb[i] * 0.7f + db * 0.3f;
     }
+
+    if (! swapping)
+        for (int b = 0; b < 4; ++b)
+            lastSlot[b] = slotCombo[b].getSelectedItemIndex();
+
+    for (int b = 0; b < 4; ++b)
+        slopeCombo[b].setVisible (typeCombo[b].getSelectedItemIndex() >= 4);
 
     eqDisplay.repaint();
     scopeLeft.repaint();
