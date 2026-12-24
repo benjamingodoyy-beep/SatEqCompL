@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <BinaryData.h>
 #include <cmath>
 
 namespace
@@ -168,14 +169,16 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
         const bool on = ! button.getToggleState();
         auto led = juce::Rectangle<float> (b.getX() + 2.0f, b.getCentreY() - 7.0f, 14.0f, 14.0f);
 
+        const juce::Colour ledGreen (0xff3ddc4a);
+
         if (on)
         {
-            g.setColour (orangeColour.withAlpha (0.35f));
-            g.fillEllipse (led.expanded (3.0f));
+            g.setColour (ledGreen.withAlpha (0.40f));
+            g.fillEllipse (led.expanded (3.5f));
         }
 
-        juce::ColourGradient lg (on ? juce::Colour (0xffffd9a8) : juce::Colour (0xff3a3a40), led.getCentreX() - 2.0f, led.getY() + 2.0f,
-                                 on ? juce::Colour (0xffe0701a) : juce::Colour (0xff1a1a1e), led.getRight(), led.getBottom(), true);
+        juce::ColourGradient lg (on ? juce::Colour (0xffc9ffcf) : juce::Colour (0xff6a6c72), led.getCentreX() - 2.0f, led.getY() + 2.0f,
+                                 on ? juce::Colour (0xff1fa82c) : juce::Colour (0xff2c2d32), led.getRight(), led.getBottom(), true);
         g.setGradientFill (lg);
         g.fillEllipse (led);
         g.setColour (juce::Colours::white.withAlpha (0.35f));
@@ -873,7 +876,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     }
 
     setResizable (true, true);
-    setResizeLimits (768, 432, 2048, 1152);
+    setResizeLimits (768, 432, 1344, 756);
     getConstrainer()->setFixedAspectRatio (16.0 / 9.0);
     setSize (1024, 576);
 
@@ -1086,35 +1089,27 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
         g.fillAll();
     }
 
-    const float wood = 14.0f * s;
-    for (int side = 0; side < 2; ++side)
+    const float k = (float) getWidth() / 1344.0f;
+    auto putImage = [&g] (const void* data, int size, float x, float y, float w, float h)
     {
-        juce::Rectangle<float> strip (side == 0 ? 0.0f : (float) getWidth() - wood, 0.0f, wood, (float) getHeight());
-        juce::ColourGradient wg (juce::Colour (0xff3a2112), strip.getX(), 0.0f,
-                                 juce::Colour (0xff7b4a28), strip.getRight(), 0.0f, false);
-        g.setGradientFill (wg);
-        g.fillRect (strip);
+        auto img = juce::ImageCache::getFromMemory (data, size);
+        g.drawImage (img, juce::roundToInt (x), juce::roundToInt (y), juce::roundToInt (w), juce::roundToInt (h),
+                     0, 0, img.getWidth(), img.getHeight());
+    };
 
-        g.setColour (juce::Colours::black.withAlpha (0.18f));
-        for (int i = 1; i < 6; ++i)
-            g.drawVerticalLine (juce::roundToInt (strip.getX() + wood * (float) i / 6.0f), 0.0f, (float) getHeight());
-    }
+    const float hh = 88.0f * k;
+    putImage (BinaryData::header_fill_png, BinaryData::header_fill_pngSize, 24.0f * k, 0.0f, 1296.0f * k, hh);
+    putImage (BinaryData::header_logo_png, BinaryData::header_logo_pngSize, 24.0f * k, 0.0f, 406.0f * k, hh);
+    putImage (BinaryData::header_diamond_png, BinaryData::header_diamond_pngSize, 1208.0f * k, 0.0f, 111.0f * k, hh);
+    putImage (BinaryData::wood_left_png, BinaryData::wood_left_pngSize, 0.0f, 0.0f, 24.0f * k, (float) getHeight());
+    putImage (BinaryData::wood_right_png, BinaryData::wood_right_pngSize, 1320.0f * k, 0.0f, 24.0f * k, (float) getHeight());
 
-    {
-        juce::Rectangle<float> head (wood, 0.0f, (float) getWidth() - 2.0f * wood, 64.0f * s);
-        juce::ColourGradient mg (juce::Colour (0xffe6e6e4), 0.0f, head.getY(),
-                                 juce::Colour (0xff9c9c9a), 0.0f, head.getBottom(), false);
-        g.setGradientFill (mg);
-        g.fillRect (head);
-        g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.drawHorizontalLine (juce::roundToInt (head.getBottom()), head.getX(), head.getRight());
-    }
+    g.setColour (juce::Colour (0xff141417));
+    g.fillRoundedRectangle (438.0f * k, 24.0f * k, 767.0f * k, 54.0f * k, 9.0f * k);
+    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    g.drawRoundedRectangle (438.0f * k, 24.0f * k, 767.0f * k, 54.0f * k, 9.0f * k, 1.0f);
 
-    g.setColour (juce::Colour (0xff26262a));
-    g.setFont (juce::FontOptions (30.0f * s, juce::Font::bold));
-    g.drawText ("SatEqCompL", R (27, 4, 260, 36), juce::Justification::centredLeft);
-    g.setFont (juce::FontOptions (15.0f * s, juce::Font::plain));
-    g.drawText ("audio suite", R (110, 38, 130, 20), juce::Justification::centredLeft);
+
 
     drawPanel (g, R (27, 72, 175, 338), "LIMITER", true);
     drawPanel (g, R (715, 344, 282, 165), "SATURATOR", true);
