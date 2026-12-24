@@ -1300,16 +1300,16 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
             return d.createPathWithRoundedCorners (3.0f * k);
         };
 
-        g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.fillPath (diamond (1.0f), juce::AffineTransform::translation (0.0f, 2.0f * k));
+        g.setColour (juce::Colours::black.withAlpha (0.30f));
+        g.fillPath (diamond (1.0f), juce::AffineTransform::translation (0.0f, 1.5f * k));
 
-        juce::ColourGradient dg (juce::Colour (0xff1c1d1f), cx, cy - hhh, juce::Colour (0xff070808), cx, cy + hhh, false);
+        juce::ColourGradient dg (juce::Colour (0xff131415), cx, cy - hhh, juce::Colour (0xff030303), cx, cy + hhh, false);
         g.setGradientFill (dg);
         g.fillPath (diamond (1.0f));
-        g.setColour (juce::Colour (0xfff0f0f0));
-        g.strokePath (diamond (1.0f), juce::PathStrokeType (2.0f * k));
-        g.setColour (juce::Colour (0xff9a9c9f));
-        g.strokePath (diamond (0.80f), juce::PathStrokeType (1.0f * k));
+        g.setColour (juce::Colour (0xff050505));
+        g.strokePath (diamond (1.0f), juce::PathStrokeType (1.2f * k));
+        g.setColour (juce::Colours::white.withAlpha (0.88f));
+        g.strokePath (diamond (0.86f), juce::PathStrokeType (0.9f * k));
 
         g.setColour (juce::Colours::white);
         g.setFont (juce::FontOptions (12.0f * k, juce::Font::bold));
@@ -1392,8 +1392,8 @@ void SatEqCompLAudioProcessorEditor::resized()
     {
         const float gx = 266.0f + (float) b * 132.0f;
         bandLabel[b].setBounds (R (gx, 104, 16, 22));
-        typeCombo[b].setBounds (R (gx + 18.0f, 104, 72, 22));
-        bandSel[b]->setBounds (R (gx + 94.0f, 100, 28, 31));
+        typeCombo[b].setBounds (R (gx + 18.0f, 104, 56, 22));
+        bandSel[b]->setBounds (R (gx + 78.0f, 100, 28, 31));
         slotLed[b].setBounds (R (290.0f + (float) b * 128.0f, 531, 22, 24));
         slotCombo[b].setBounds (R (290.0f + (float) b * 128.0f + 24.0f, 531, 84, 24));
     }
