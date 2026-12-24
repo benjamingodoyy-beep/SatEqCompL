@@ -1,14 +1,23 @@
 #pragma once
 #include "PluginProcessor.h"
 #include <array>
-#include <vector>
+#include <functional>
 #include <map>
+#include <memory>
+#include <vector>
 
 //==============================================================================
 class SatLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     SatLookAndFeel();
+
+    juce::Font getLabelFont (juce::Label&) override;
+    juce::Font getComboBoxFont (juce::ComboBox&) override;
+    juce::Font getPopupMenuFont() override;
+    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+
+    juce::Image getKnobImage (int diameter);
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height,
                            float sliderPosProportional, float rotaryStartAngle,
@@ -21,13 +30,7 @@ public:
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&,
                            bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 
-    juce::Font getLabelFont (juce::Label&) override;
-    juce::Font getComboBoxFont (juce::ComboBox&) override;
-    juce::Font getPopupMenuFont() override;
-
-    juce::Image getKnobImage (int diameter);
-
-    static juce::Colour accent() { return juce::Colour (0xff4fcfd6); }
+    static juce::Colour accent() { return juce::Colour (0xff39c6e6); }
 
 private:
     std::map<int, juce::Image> knobImages;
@@ -46,28 +49,6 @@ private:
 };
 
 //==============================================================================
-class BandSlopeSelector : public juce::Component
-{
-public:
-    BandSlopeSelector (juce::ComboBox& typeBox, juce::ComboBox& slopeBox, juce::Colour c);
-
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-
-private:
-    juce::Rectangle<float> iconArea() const;
-    juce::Rectangle<float> dotsArea() const;
-    void stepSlope (int dir);
-    void stepType (int dir);
-
-    juce::ComboBox& typeCombo;
-    juce::ComboBox& slopeCombo;
-    juce::Colour colour;
-    float accum = 0.0f;
-};
-
-//==============================================================================
 class EqDisplay : public juce::Component
 {
 public:
@@ -82,6 +63,7 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     std::array<float, 1024> spectrumDb;
+    std::function<void()> onBypassToggle;
 
 private:
     juce::Rectangle<float> plotArea() const;
@@ -99,6 +81,33 @@ private:
     SatEqCompLAudioProcessor& proc;
     int dragNode = -1;
     int hoverNode = -1;
+    bool showSpectrum = true;
+    juce::Rectangle<float> bypassRect, spectrumRect;
+};
+
+//==============================================================================
+class BandSlopeSelector : public juce::Component
+{
+public:
+    BandSlopeSelector (juce::ComboBox& typeBox, juce::ComboBox& slopeBox, juce::Colour c, int bandIndex);
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+private:
+    juce::Rectangle<float> iconArea() const;
+    juce::Rectangle<float> dotsArea() const;
+    void stepSlope (int dir);
+    void stepType (int dir);
+
+    juce::ComboBox& typeCombo;
+    juce::ComboBox& slopeCombo;
+    juce::Colour colour;
+    int band = 0;
+    float accum = 0.0f;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BandSlopeSelector)
 };
 
 //==============================================================================
@@ -196,9 +205,9 @@ private:
     void doRedo();
     void updateUndoButtons();
 
+    std::unique_ptr<BandSlopeSelector> bandSel[4];
     juce::Label bandLabel[4];
     juce::ComboBox typeCombo[4], slopeCombo[4], slotCombo[4];
-    std::unique_ptr<BandSlopeSelector> bandSel[4];
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> aType[4], aSlope[4], aSlot[4];
     int lastSlot[4] { 0, 1, 2, 3 };
     bool swapping = false;
