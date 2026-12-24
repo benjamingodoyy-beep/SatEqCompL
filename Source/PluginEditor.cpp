@@ -88,12 +88,29 @@ juce::Font SatLookAndFeel::getComboBoxFont (juce::ComboBox& box)
     return juce::Font (juce::FontOptions (14.5f * uiScale));
 }
 
+void SatLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool isButtonDown,
+                                   int buttonX, int buttonY, int buttonW, int buttonH, juce::ComboBox& box)
+{
+    if (box.getComponentID() == "eqtype")
+    {
+        auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (0.5f);
+        g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (box.findColour (juce::ComboBox::outlineColourId));
+        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+        return;
+    }
+
+    juce::LookAndFeel_V4::drawComboBox (g, width, height, isButtonDown, buttonX, buttonY, buttonW, buttonH, box);
+}
+
 void SatLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
     if (box.getComponentID() == "eqtype")
     {
-        label.setBounds (1, 1, box.getWidth() - 15, box.getHeight() - 2);
-        label.setBorderSize (juce::BorderSize<int> (0, 5, 0, 0));
+        label.setBounds (1, 1, box.getWidth() - 2, box.getHeight() - 2);
+        label.setBorderSize (juce::BorderSize<int> (0, 3, 0, 3));
+        label.setJustificationType (juce::Justification::centred);
         label.setFont (getComboBoxFont (box));
         label.setMinimumHorizontalScale (0.7f);
         return;
