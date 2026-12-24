@@ -1099,6 +1099,12 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
 
     const float hh = 88.0f * k;
     putImage (BinaryData::header_fill_png, BinaryData::header_fill_pngSize, 24.0f * k, 0.0f, 1296.0f * k, hh);
+    {
+        juce::ColourGradient hg (juce::Colours::black.withAlpha (0.0f), 430.0f * k, 0.0f,
+                                 juce::Colours::black.withAlpha (0.165f), 1208.0f * k, 0.0f, false);
+        g.setGradientFill (hg);
+        g.fillRect (24.0f * k, 0.0f, 1296.0f * k, hh);
+    }
     putImage (BinaryData::header_logo_png, BinaryData::header_logo_pngSize, 24.0f * k, 0.0f, 406.0f * k, hh);
     putImage (BinaryData::header_diamond_png, BinaryData::header_diamond_pngSize, 1208.0f * k, 0.0f, 111.0f * k, hh);
     putImage (BinaryData::wood_left_png, BinaryData::wood_left_pngSize, 0.0f, 0.0f, 24.0f * k, (float) getHeight());
