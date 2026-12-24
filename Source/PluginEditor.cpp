@@ -66,6 +66,94 @@ juce::Font SatLookAndFeel::getLabelFont (juce::Label&)           { return juce::
 juce::Font SatLookAndFeel::getComboBoxFont (juce::ComboBox&)     { return juce::Font (juce::FontOptions (14.5f)); }
 juce::Font SatLookAndFeel::getPopupMenuFont()                    { return juce::Font (juce::FontOptions (14.5f)); }
 
+juce::Image SatLookAndFeel::getKnobImage (int diameter)
+{
+    auto it = knobImages.find (diameter);
+    if (it != knobImages.end())
+        return it->second;
+
+    const int S = diameter * 2;
+    juce::Image img (juce::Image::ARGB, S, S, true);
+    juce::Image::BitmapData bd (img, juce::Image::BitmapData::writeOnly);
+
+    auto hash = [] (int n)
+    {
+        unsigned u = (unsigned) n;
+        u = (u << 13) ^ u;
+        u = u * (u * u * 15731u + 789221u) + 1376312589u;
+        return 1.0f - (float) (u & 0x7fffffffu) / 1073741824.0f;
+    };
+    auto smooth = [] (float e0, float e1, float v)
+    {
+        const float t = juce::jlimit (0.0f, 1.0f, (v - e0) / (e1 - e0));
+        return t * t * (3.0f - 2.0f * t);
+    };
+
+    const float half = (float) S * 0.5f;
+    const float R = half - 1.0f;
+    const float pi = juce::MathConstants<float>::pi;
+    const float th0 = -2.35f;
+
+    for (int py = 0; py < S; ++py)
+    {
+        for (int px = 0; px < S; ++px)
+        {
+            const float dx = (float) px + 0.5f - half;
+            const float dy = (float) py + 0.5f - half;
+            const float dist = std::sqrt (dx * dx + dy * dy);
+            const float cov = juce::jlimit (0.0f, 1.0f, R - dist + 0.5f);
+            if (cov <= 0.0f)
+            {
+                bd.setPixelColour (px, py, juce::Colour (0x00000000));
+                continue;
+            }
+
+            const float rho = dist / R;
+            const float th = std::atan2 (dy, dx);
+            const float t0 = 0.785f;
+
+            float lum;
+            if (rho < 0.54f)
+            {
+                // brushed aluminium face with conic highlight
+                lum = 0.74f + 0.15f * std::cos (2.0f * (th - t0));
+                lum += hash ((int) (dist * 1.3f)) * 0.018f;
+                lum += 0.08f * (1.0f - smooth (0.0f, 0.22f, rho));
+                lum -= 0.20f * smooth (0.50f, 0.54f, rho);
+            }
+            else if (rho < 0.62f)
+            {
+                lum = 0.27f + 0.05f * std::cos (th - t0);
+            }
+            else if (rho < 0.78f)
+            {
+                // dark knurled band
+                const float knurl = 0.5f + 0.5f * std::cos (th * 72.0f);
+                lum = 0.20f + 0.10f * std::cos (th - 3.9f) + 0.09f * knurl;
+                lum -= 0.10f * smooth (0.74f, 0.78f, rho);
+            }
+            else if (rho < 0.83f)
+            {
+                lum = 0.10f + 0.03f * std::cos (th - t0);
+            }
+            else
+            {
+                // outer chrome ring
+                lum = 0.57f + 0.24f * std::cos (4.0f * (th - t0));
+                lum += 0.10f * (1.0f - smooth (0.83f, 0.87f, rho));
+                lum -= 0.30f * smooth (0.965f, 1.0f, rho);
+            }
+
+            lum = juce::jlimit (0.04f, 0.97f, lum);
+            bd.setPixelColour (px, py, juce::Colour::fromFloatRGBA (lum * 0.97f, lum * 0.99f, lum, cov));
+        }
+    }
+
+    (void) pi;
+    knobImages[diameter] = img;
+    return img;
+}
+
 void SatLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                                        float pos, float startAngle, float endAngle, juce::Slider&)
 {
@@ -99,56 +187,30 @@ void SatLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int widt
     g.setColour (juce::Colours::white.withAlpha (0.06f));
     g.drawEllipse (centre.x - br, centre.y - br, br * 2.0f, br * 2.0f, 1.0f);
 
-    // metal body
-    const float r = radius * 0.70f;
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.fillEllipse (centre.x - r, centre.y - r + 1.5f, r * 2.0f, r * 2.0f);
-
-    juce::ColourGradient body (juce::Colour (0xffcfcfcb), centre.x - r * 0.2f, centre.y - r,
-                               juce::Colour (0xff4b504e), centre.x + r * 0.1f, centre.y + r, false);
-    body.addColour (0.45, juce::Colour (0xffa9aaa5));
-    g.setGradientFill (body);
-    g.fillEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f);
+    // metal body (pre-rendered brushed aluminium with knurled rim)
+    const float r = radius * 0.78f;
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.fillEllipse (centre.x - r - 1.0f, centre.y - r + 2.0f, r * 2.0f + 2.0f, r * 2.0f + 2.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillEllipse (centre.x - r - 2.5f, centre.y - r + 3.0f, r * 2.0f + 5.0f, r * 2.0f + 5.0f);
 
     {
-        juce::Graphics::ScopedSaveState ss (g);
-        juce::Path clip;
-        clip.addEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f);
-        g.reduceClipRegion (clip);
-
-        const int n = 72;
-        for (int i = 0; i < n; ++i)
-        {
-            const float a0 = juce::MathConstants<float>::twoPi * (float) i / (float) n;
-            const float a1 = juce::MathConstants<float>::twoPi * (float) (i + 1) / (float) n;
-            const float v = 0.5f + 0.5f * std::cos (2.0f * (0.5f * (a0 + a1) + 2.4f));
-            g.setColour ((v > 0.5f ? juce::Colours::white : juce::Colours::black).withAlpha (0.10f * std::abs (v - 0.5f) * 2.0f));
-            juce::Path w;
-            w.startNewSubPath (centre.x, centre.y);
-            w.lineTo (centre.x + std::sin (a0) * r * 1.1f, centre.y - std::cos (a0) * r * 1.1f);
-            w.lineTo (centre.x + std::sin (a1) * r * 1.1f, centre.y - std::cos (a1) * r * 1.1f);
-            w.closeSubPath();
-            g.fillPath (w);
-        }
-
-        juce::ColourGradient hl (juce::Colours::white.withAlpha (0.45f), centre.x + r * 0.15f, centre.y - r * 0.15f,
-                                 juce::Colours::white.withAlpha (0.0f), centre.x + r * 0.15f, centre.y + r * 0.75f, true);
-        g.setGradientFill (hl);
-        g.fillEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f);
+        auto img = getKnobImage (juce::jmax (16, juce::roundToInt (r * 2.0f)));
+        g.setImageResampling (juce::Graphics::highResamplingQuality);
+        g.drawImage (img, juce::Rectangle<float> (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f));
     }
 
-    g.setColour (juce::Colour (0xff1a1c1b));
-    g.drawEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 1.2f);
-
-    // pointer: bright line with dark outline
+    // pointer: glowing cream slot
     juce::Path pointer;
-    pointer.startNewSubPath (0.0f, -r * 0.12f);
-    pointer.lineTo (0.0f, -r * 0.96f);
+    pointer.startNewSubPath (0.0f, -r * 0.30f);
+    pointer.lineTo (0.0f, -r * 0.76f);
     const auto tf = juce::AffineTransform::rotation (angle).translated (centre.x, centre.y);
-    g.setColour (juce::Colour (0xff0d0f0e));
-    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (4.0f, r * 0.20f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
-    g.setColour (juce::Colour (0xfff5f5f5));
-    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (2.0f, r * 0.10f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
+    g.setColour (juce::Colour (0xfffff4c8).withAlpha (0.28f));
+    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (5.0f, r * 0.19f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
+    g.setColour (juce::Colour (0xff101211));
+    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (3.6f, r * 0.115f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
+    g.setColour (juce::Colour (0xfffffef4));
+    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (2.0f, r * 0.065f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
 }
 
 void SatLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -1319,35 +1381,9 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     }
     putImage (BinaryData::header_logo_png, BinaryData::header_logo_pngSize, 24.0f * k, 0.0f, 406.0f * k, hh);
     {
-        const float cx = 1264.0f * k, cy = 50.0f * k, hw = 42.0f * k, hhh = 25.0f * k;
-        auto diamond = [&] (float sc)
-        {
-            juce::Path d;
-            d.startNewSubPath (cx, cy - hhh * sc);
-            d.lineTo (cx + hw * sc, cy);
-            d.lineTo (cx, cy + hhh * sc);
-            d.lineTo (cx - hw * sc, cy);
-            d.closeSubPath();
-            return d.createPathWithRoundedCorners (3.0f * k);
-        };
-
-        g.setColour (juce::Colours::black.withAlpha (0.30f));
-        g.fillPath (diamond (1.0f), juce::AffineTransform::translation (0.0f, 1.5f * k));
-
-        juce::ColourGradient dg (juce::Colour (0xff262624), cx, cy - hhh, juce::Colour (0xff111110), cx, cy + hhh, false);
-        g.setGradientFill (dg);
-        g.fillPath (diamond (1.0f));
-        g.setColour (juce::Colour (0xff0d0d0c));
-        g.strokePath (diamond (1.0f), juce::PathStrokeType (1.4f * k));
-        g.setColour (juce::Colour (0xff2e2e2b));
-        g.strokePath (diamond (0.93f), juce::PathStrokeType (1.0f * k));
-        g.setColour (juce::Colour (0xffb4b4af).withAlpha (0.80f));
-        g.strokePath (diamond (0.86f), juce::PathStrokeType (0.9f * k));
-
-        g.setColour (juce::Colour (0xffdededa));
-        g.setFont (juce::FontOptions (12.0f * k, juce::Font::bold));
-        g.drawText ("DMIND", juce::Rectangle<float> (cx - 30.0f * k, cy - 8.0f * k, 60.0f * k, 16.0f * k),
-                    juce::Justification::centred);
+        const float dw = 108.0f * k, dh = dw * 0.5667f;
+        putImage (BinaryData::header_diamond_png, BinaryData::header_diamond_pngSize,
+                  1264.0f * k - dw * 0.5f, 50.0f * k - dh * 0.5f, dw, dh);
     }
     putImage (BinaryData::wood_left_png, BinaryData::wood_left_pngSize, 0.0f, 0.0f, 24.0f * k, (float) getHeight());
     putImage (BinaryData::wood_right_png, BinaryData::wood_right_pngSize, 1320.0f * k, 0.0f, 24.0f * k, (float) getHeight());
