@@ -69,55 +69,86 @@ juce::Font SatLookAndFeel::getPopupMenuFont()                    { return juce::
 void SatLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                                        float pos, float startAngle, float endAngle, juce::Slider&)
 {
-    auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (4.0f);
+    auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (2.0f);
     const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
     const auto centre = bounds.getCentre();
     const float angle = startAngle + pos * (endAngle - startAngle);
-    const float arcR = radius - 2.0f;
 
+    // arc track + value arc (outer ring)
+    const float arcR = radius - 2.0f;
+    const float arcW = juce::jmax (3.0f, radius * 0.11f);
     juce::Path track;
     track.addCentredArc (centre.x, centre.y, arcR, arcR, 0.0f, startAngle, endAngle, true);
-    g.setColour (juce::Colour (0xff060608));
-    g.strokePath (track, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (juce::Colour (0xff2a2a30));
-    g.strokePath (track, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (juce::Colour (0xff454847));
+    g.strokePath (track, juce::PathStrokeType (arcW * 0.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     if (pos > 0.001f)
     {
         juce::Path value;
         value.addCentredArc (centre.x, centre.y, arcR, arcR, 0.0f, startAngle, angle, true);
-        g.setColour (orangeColour.withAlpha (0.25f));
-        g.strokePath (value, juce::PathStrokeType (7.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour (orangeColour);
-        g.strokePath (value, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (juce::Colour (0xfff9c77b).withAlpha (0.22f));
+        g.strokePath (value, juce::PathStrokeType (arcW + 3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (juce::Colour (0xfffcce86));
+        g.strokePath (value, juce::PathStrokeType (arcW, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    const float r = radius - 8.0f;
+    // black bezel
+    const float br = radius - arcW - 1.0f;
+    g.setColour (juce::Colour (0xff060707));
+    g.fillEllipse (centre.x - br, centre.y - br, br * 2.0f, br * 2.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.06f));
+    g.drawEllipse (centre.x - br, centre.y - br, br * 2.0f, br * 2.0f, 1.0f);
 
-    g.setColour (juce::Colours::black.withAlpha (0.55f));
-    g.fillEllipse (centre.x - r, centre.y - r + 2.5f, r * 2.0f, r * 2.0f);
+    // metal body
+    const float r = radius * 0.70f;
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.fillEllipse (centre.x - r, centre.y - r + 1.5f, r * 2.0f, r * 2.0f);
 
-    juce::ColourGradient body (juce::Colour (0xfff4f4f6), centre.x - r * 0.5f, centre.y - r * 0.7f,
-                               juce::Colour (0xff5a5c64), centre.x + r * 0.7f, centre.y + r * 0.9f, true);
+    juce::ColourGradient body (juce::Colour (0xffcfcfcb), centre.x - r * 0.2f, centre.y - r,
+                               juce::Colour (0xff4b504e), centre.x + r * 0.1f, centre.y + r, false);
+    body.addColour (0.45, juce::Colour (0xffa9aaa5));
     g.setGradientFill (body);
     g.fillEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f);
-    g.setColour (juce::Colour (0xff08080a));
-    g.drawEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 1.3f);
 
-    const float cr = r * 0.68f;
-    juce::ColourGradient cap (juce::Colour (0xffd8d8dc), centre.x, centre.y - cr,
-                              juce::Colour (0xff80828a), centre.x, centre.y + cr, false);
-    g.setGradientFill (cap);
-    g.fillEllipse (centre.x - cr, centre.y - cr, cr * 2.0f, cr * 2.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.drawEllipse (centre.x - cr, centre.y - cr, cr * 2.0f, cr * 2.0f, 1.0f);
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        juce::Path clip;
+        clip.addEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f);
+        g.reduceClipRegion (clip);
 
+        const int n = 72;
+        for (int i = 0; i < n; ++i)
+        {
+            const float a0 = juce::MathConstants<float>::twoPi * (float) i / (float) n;
+            const float a1 = juce::MathConstants<float>::twoPi * (float) (i + 1) / (float) n;
+            const float v = 0.5f + 0.5f * std::cos (2.0f * (0.5f * (a0 + a1) + 2.4f));
+            g.setColour ((v > 0.5f ? juce::Colours::white : juce::Colours::black).withAlpha (0.10f * std::abs (v - 0.5f) * 2.0f));
+            juce::Path w;
+            w.startNewSubPath (centre.x, centre.y);
+            w.lineTo (centre.x + std::sin (a0) * r * 1.1f, centre.y - std::cos (a0) * r * 1.1f);
+            w.lineTo (centre.x + std::sin (a1) * r * 1.1f, centre.y - std::cos (a1) * r * 1.1f);
+            w.closeSubPath();
+            g.fillPath (w);
+        }
+
+        juce::ColourGradient hl (juce::Colours::white.withAlpha (0.45f), centre.x + r * 0.15f, centre.y - r * 0.15f,
+                                 juce::Colours::white.withAlpha (0.0f), centre.x + r * 0.15f, centre.y + r * 0.75f, true);
+        g.setGradientFill (hl);
+        g.fillEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f);
+    }
+
+    g.setColour (juce::Colour (0xff1a1c1b));
+    g.drawEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 1.2f);
+
+    // pointer: bright line with dark outline
     juce::Path pointer;
-    pointer.startNewSubPath (0.0f, -r * 0.25f);
-    pointer.lineTo (0.0f, -r * 0.88f);
+    pointer.startNewSubPath (0.0f, -r * 0.12f);
+    pointer.lineTo (0.0f, -r * 0.96f);
     const auto tf = juce::AffineTransform::rotation (angle).translated (centre.x, centre.y);
-    g.setColour (juce::Colour (0xff1c1c20));
-    g.strokePath (pointer, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
+    g.setColour (juce::Colour (0xff0d0f0e));
+    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (4.0f, r * 0.20f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
+    g.setColour (juce::Colour (0xfff5f5f5));
+    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (2.0f, r * 0.10f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
 }
 
 void SatLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
