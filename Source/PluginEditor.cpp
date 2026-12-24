@@ -79,13 +79,13 @@ SatLookAndFeel::SatLookAndFeel()
     setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
 }
 
-juce::Font SatLookAndFeel::getLabelFont (juce::Label&)           { return juce::Font (juce::FontOptions (14.5f)); }
+juce::Font SatLookAndFeel::getLabelFont (juce::Label&)           { return juce::Font (juce::FontOptions (14.5f * uiScale)); }
 juce::Font SatLookAndFeel::getComboBoxFont (juce::ComboBox& box)
 {
     if (box.getComponentID() == "eqtype")
-        return juce::Font (juce::FontOptions (juce::jmax (8.0f, (float) box.getHeight() * 0.44f)));
+        return juce::Font (juce::FontOptions (juce::jmax (6.0f, (float) box.getHeight() * 0.44f)));
 
-    return juce::Font (juce::FontOptions (14.5f));
+    return juce::Font (juce::FontOptions (14.5f * uiScale));
 }
 
 void SatLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
@@ -95,12 +95,14 @@ void SatLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& lab
         label.setBounds (1, 1, box.getWidth() - 15, box.getHeight() - 2);
         label.setBorderSize (juce::BorderSize<int> (0, 5, 0, 0));
         label.setFont (getComboBoxFont (box));
+        label.setMinimumHorizontalScale (0.7f);
         return;
     }
 
     juce::LookAndFeel_V4::positionComboBoxText (box, label);
+    label.setMinimumHorizontalScale (0.7f);
 }
-juce::Font SatLookAndFeel::getPopupMenuFont()                    { return juce::Font (juce::FontOptions (14.5f)); }
+juce::Font SatLookAndFeel::getPopupMenuFont()                    { return juce::Font (juce::FontOptions (14.5f * uiScale)); }
 
 juce::Image SatLookAndFeel::getKnobImage (int diameter)
 {
@@ -303,8 +305,8 @@ void SatLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int widt
 
     const float cx = vertical ? groove.getCentreX() : sliderPos;
     const float cy = vertical ? sliderPos : groove.getCentreY();
-    const float tw = vertical ? 30.0f : 15.0f;
-    const float th = vertical ? 16.0f : 30.0f;
+    const float tw = (vertical ? 30.0f : 15.0f) * uiScale;
+    const float th = (vertical ? 16.0f : 30.0f) * uiScale;
     juce::Rectangle<float> thumb (cx - tw * 0.5f, cy - th * 0.5f, tw, th);
 
     g.setColour (juce::Colours::black.withAlpha (0.55f));
@@ -333,7 +335,7 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
     if (button.getComponentID() == "led")
     {
         const bool on = ! button.getToggleState();
-        const float d = juce::jlimit (8.0f, 14.0f, b.getHeight() - 8.0f);
+        const float d = juce::jlimit (7.0f, 20.0f, b.getHeight() * 0.58f);
         auto led = juce::Rectangle<float> (b.getX() + 4.0f, b.getCentreY() - d * 0.5f, d, d);
 
         const juce::Colour ledGreen = ledOnColour;
@@ -362,8 +364,9 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
         }
 
         g.setColour (textColour);
-        g.setFont (juce::FontOptions (14.0f));
-        g.drawText (button.getButtonText(), b.withTrimmedLeft (d + 12.0f), juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (14.0f * uiScale));
+        g.drawFittedText (button.getButtonText(), b.withTrimmedLeft (d + 12.0f * uiScale).toNearestInt(),
+                          juce::Justification::centredLeft, 1, 0.7f);
     }
     else
     {
@@ -378,8 +381,8 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
         g.setColour (on ? juce::Colour (0xff7a3d0e) : borderColour);
         g.drawRoundedRectangle (br, 5.0f, 1.0f);
         g.setColour (on ? juce::Colour (0xff2a1500) : textColour);
-        g.setFont (14.0f);
-        g.drawText (button.getButtonText(), b, juce::Justification::centred);
+        g.setFont (14.0f * uiScale);
+        g.drawFittedText (button.getButtonText(), b.reduced (2.0f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
     }
 }
 
@@ -1063,7 +1066,7 @@ void ScopeView::paint (juce::Graphics& g)
         g.strokePath (p, juce::PathStrokeType (1.6f));
 
         g.setColour (dimColour);
-        g.setFont (13.0f);
+        g.setFont (13.0f * juce::jlimit (0.6f, 1.6f, (float) getHeight() / 84.0f));
         g.drawText (mode == Left ? "L" : "R", b.reduced (6.0f), juce::Justification::bottomLeft);
     }
 }
@@ -1089,7 +1092,7 @@ void BandSlopeSelector::paint (juce::Graphics& g)
 {
     auto btn = iconArea().reduced (0.5f);
     const int type = juce::jlimit (0, 5, typeCombo.getSelectedItemIndex());
-    const int slope = juce::jlimit (0, 3, slopeCombo.getSelectedItemIndex());
+    const int slope = juce::jlimit (0, 4, slopeCombo.getSelectedItemIndex());
     const bool slopeActive = type >= 4;
 
     const auto frame = getSlopeFrame (band);
@@ -1137,11 +1140,11 @@ void BandSlopeSelector::paint (juce::Graphics& g)
                                            juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     auto da = dotsArea();
-    const float dd = juce::jmax (2.6f, getWidth() * 0.15f);
-    const float dg = dd * 0.7f;
-    const float total = 4.0f * dd + 3.0f * dg;
+    const float dd = juce::jmax (2.2f, getWidth() * 0.125f);
+    const float dg = dd * 0.6f;
+    const float total = 5.0f * dd + 4.0f * dg;
     float dx = da.getCentreX() - total * 0.5f;
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         const bool lit = i <= slope;
         const float a = slopeActive ? 1.0f : 0.55f;
@@ -1163,8 +1166,8 @@ void BandSlopeSelector::paint (juce::Graphics& g)
 
 void BandSlopeSelector::stepSlope (int dir)
 {
-    const int cur = juce::jlimit (0, 3, slopeCombo.getSelectedItemIndex());
-    const int next = juce::jlimit (0, 3, cur + dir);
+    const int cur = juce::jlimit (0, 4, slopeCombo.getSelectedItemIndex());
+    const int next = juce::jlimit (0, 4, cur + dir);
     if (next != cur)
         slopeCombo.setSelectedItemIndex (next, juce::sendNotificationSync);
     repaint();
@@ -1205,7 +1208,7 @@ void BandSlopeSelector::mouseDown (const juce::MouseEvent& e)
     if (e.position.y >= (float) getHeight() * 0.74f)
     {
         const float t = (e.position.x / (float) getWidth());
-        slopeCombo.setSelectedItemIndex (juce::jlimit (0, 3, (int) (t * 4.0f)), juce::sendNotificationSync);
+        slopeCombo.setSelectedItemIndex (juce::jlimit (0, 4, (int) (t * 5.0f)), juce::sendNotificationSync);
         repaint();
         return;
     }
@@ -1238,6 +1241,7 @@ void KnobControl::setup (juce::Component& parent, juce::AudioProcessorValueTreeS
     label.setJustificationType (juce::Justification::centred);
     label.setColour (juce::Label::textColourId, textColour);
     label.setFont (14.0f);
+    label.setMinimumHorizontalScale (0.65f);
 
     parent.addAndMakeVisible (slider);
     parent.addAndMakeVisible (label);
@@ -1245,9 +1249,9 @@ void KnobControl::setup (juce::Component& parent, juce::AudioProcessorValueTreeS
     attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (apvts, paramId, slider);
 }
 
-void KnobControl::setBoundsTop (juce::Rectangle<int> r)
+void KnobControl::setBoundsTop (juce::Rectangle<int> r, float scale)
 {
-    label.setBounds (r.removeFromTop (18));
+    label.setBounds (r.removeFromTop (juce::jmax (12, juce::roundToInt (18.0f * scale))));
     slider.setBounds (r);
 }
 
@@ -1335,7 +1339,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
 
     {
         const juce::StringArray types { "BELL", "LOW SHELF", "HIGH SHELF", "NOTCH", "HIGH PASS", "LOW PASS" };
-        const juce::StringArray slopes { "12", "24", "36", "48" };
+        const juce::StringArray slopes { "0", "12", "24", "36", "48" };
         const juce::StringArray mods { "EQ", "Saturator", "Limiter", "Width" };
         using CA = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
@@ -1672,6 +1676,7 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     }
 
     g.setColour (textColour);
+    g.setFont (juce::FontOptions (14.5f * s));
     g.drawText ("Order:", R (196, 531, 76, 24), juce::Justification::centredRight);
     for (int i = 0; i < 3; ++i)
         g.drawText (">", R (288.0f + (float) i * 176.0f + 130.0f, 531, 46, 24), juce::Justification::centred);
@@ -1686,6 +1691,18 @@ void SatEqCompLAudioProcessorEditor::resized()
                                      juce::roundToInt (w * s), juce::roundToInt (h * s));
     };
 
+    laf.setUiScale (s);
+
+    {
+        const int tbH = juce::jmax (12, juce::roundToInt (18.0f * s));
+        for (auto* k : { &limAtk, &limRel, &satPre, &satPost, &satDrive, &satWet })
+            k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (36, juce::roundToInt (70.0f * s)), tbH);
+        for (auto* k : { &limGain, &limThr, &limCeil })
+            k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (34, juce::roundToInt (56.0f * s)), tbH);
+        widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, juce::jmax (36, juce::roundToInt (60.0f * s)),
+                                         juce::jmax (12, juce::roundToInt (20.0f * s)));
+    }
+
     eqDisplay.setBounds (R (224, 72, 577, 242));
     eqBypassBtn.setBounds (R (230, 75, 24, 24));
 
@@ -1693,18 +1710,18 @@ void SatEqCompLAudioProcessorEditor::resized()
     outMeter.setBounds (R (921, 72, 76, 294));
 
     limBypassBtn.setBounds (R (37, 79, 24, 24));
-    limGain.setBoundsTop (R (28, 112, 56, 152));
-    limThr.setBoundsTop (R (86, 112, 56, 152));
-    limCeil.setBoundsTop (R (144, 112, 56, 152));
-    limAtk.setBoundsTop (R (33, 268, 72, 98));
-    limRel.setBoundsTop (R (125, 268, 72, 98));
+    limGain.setBoundsTop (R (28, 112, 56, 152), s);
+    limThr.setBoundsTop (R (86, 112, 56, 152), s);
+    limCeil.setBoundsTop (R (144, 112, 56, 152), s);
+    limAtk.setBoundsTop (R (33, 268, 72, 98), s);
+    limRel.setBoundsTop (R (125, 268, 72, 98), s);
     softClipBtn.setBounds (R (60, 372, 110, 28));
 
     satBypassBtn.setBounds (R (725, 384, 24, 24));
-    satPre.setBoundsTop (R (722, 415, 66, 92));
-    satPost.setBoundsTop (R (788, 415, 66, 92));
-    satDrive.setBoundsTop (R (854, 415, 66, 92));
-    satWet.setBoundsTop (R (920, 415, 66, 92));
+    satPre.setBoundsTop (R (722, 415, 66, 92), s);
+    satPost.setBoundsTop (R (788, 415, 66, 92), s);
+    satDrive.setBoundsTop (R (854, 415, 66, 92), s);
+    satWet.setBoundsTop (R (920, 415, 66, 92), s);
 
     vectorView.setBounds (R (344, 374, 337, 90));
     widthCtl.label.setBounds (R (344, 472, 90, 28));
