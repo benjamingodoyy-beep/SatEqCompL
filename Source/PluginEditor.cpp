@@ -1303,15 +1303,17 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (juce::Colours::black.withAlpha (0.30f));
         g.fillPath (diamond (1.0f), juce::AffineTransform::translation (0.0f, 1.5f * k));
 
-        juce::ColourGradient dg (juce::Colour (0xff131415), cx, cy - hhh, juce::Colour (0xff030303), cx, cy + hhh, false);
+        juce::ColourGradient dg (juce::Colour (0xff262624), cx, cy - hhh, juce::Colour (0xff111110), cx, cy + hhh, false);
         g.setGradientFill (dg);
         g.fillPath (diamond (1.0f));
-        g.setColour (juce::Colour (0xff050505));
-        g.strokePath (diamond (1.0f), juce::PathStrokeType (1.2f * k));
-        g.setColour (juce::Colours::white.withAlpha (0.88f));
+        g.setColour (juce::Colour (0xff0d0d0c));
+        g.strokePath (diamond (1.0f), juce::PathStrokeType (1.4f * k));
+        g.setColour (juce::Colour (0xff2e2e2b));
+        g.strokePath (diamond (0.93f), juce::PathStrokeType (1.0f * k));
+        g.setColour (juce::Colour (0xffb4b4af).withAlpha (0.80f));
         g.strokePath (diamond (0.86f), juce::PathStrokeType (0.9f * k));
 
-        g.setColour (juce::Colours::white);
+        g.setColour (juce::Colour (0xffdededa));
         g.setFont (juce::FontOptions (12.0f * k, juce::Font::bold));
         g.drawText ("DMIND", juce::Rectangle<float> (cx - 30.0f * k, cy - 8.0f * k, 60.0f * k, 16.0f * k),
                     juce::Justification::centred);
