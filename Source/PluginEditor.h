@@ -2,6 +2,7 @@
 #include "PluginProcessor.h"
 #include <array>
 #include <vector>
+#include <map>
 
 //==============================================================================
 class SatLookAndFeel : public juce::LookAndFeel_V4
@@ -24,7 +25,12 @@ public:
     juce::Font getComboBoxFont (juce::ComboBox&) override;
     juce::Font getPopupMenuFont() override;
 
+    juce::Image getKnobImage (int diameter);
+
     static juce::Colour accent() { return juce::Colour (0xff4fcfd6); }
+
+private:
+    std::map<int, juce::Image> knobImages;
 };
 
 //==============================================================================
