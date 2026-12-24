@@ -16,6 +16,8 @@ public:
     juce::Font getComboBoxFont (juce::ComboBox&) override;
     juce::Font getPopupMenuFont() override;
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+    void drawComboBox (juce::Graphics&, int width, int height, bool isButtonDown,
+                       int buttonX, int buttonY, int buttonW, int buttonH, juce::ComboBox&) override;
 
     juce::Image getKnobImage (int diameter);
 
