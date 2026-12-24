@@ -188,29 +188,25 @@ void SatLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int widt
     g.drawEllipse (centre.x - br, centre.y - br, br * 2.0f, br * 2.0f, 1.0f);
 
     // metal body (pre-rendered brushed aluminium with knurled rim)
-    const float r = radius * 0.78f;
+    const float r = radius * 0.80f;
     g.setColour (juce::Colours::black.withAlpha (0.55f));
     g.fillEllipse (centre.x - r - 1.0f, centre.y - r + 2.0f, r * 2.0f + 2.0f, r * 2.0f + 2.0f);
     g.setColour (juce::Colours::black.withAlpha (0.35f));
     g.fillEllipse (centre.x - r - 2.5f, centre.y - r + 3.0f, r * 2.0f + 5.0f, r * 2.0f + 5.0f);
 
     {
-        auto img = getKnobImage (juce::jmax (16, juce::roundToInt (r * 2.0f)));
-        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.drawImage (img, juce::Rectangle<float> (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f));
+        static const juce::Image knobImg = juce::ImageCache::getFromMemory (BinaryData::knob_png, BinaryData::knob_pngSize);
+        if (knobImg.isValid())
+        {
+            const float sc = (r * 2.0f) / (float) knobImg.getWidth();
+            const auto tf = juce::AffineTransform::translation (-0.5f * (float) knobImg.getWidth(), -0.5f * (float) knobImg.getHeight())
+                                .scaled (sc)
+                                .rotated (angle)
+                                .translated (centre.x, centre.y);
+            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+            g.drawImageTransformed (knobImg, tf, false);
+        }
     }
-
-    // pointer: glowing cream slot
-    juce::Path pointer;
-    pointer.startNewSubPath (0.0f, -r * 0.30f);
-    pointer.lineTo (0.0f, -r * 0.76f);
-    const auto tf = juce::AffineTransform::rotation (angle).translated (centre.x, centre.y);
-    g.setColour (juce::Colour (0xfffff4c8).withAlpha (0.28f));
-    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (5.0f, r * 0.19f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
-    g.setColour (juce::Colour (0xff101211));
-    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (3.6f, r * 0.115f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
-    g.setColour (juce::Colour (0xfffffef4));
-    g.strokePath (pointer, juce::PathStrokeType (juce::jmax (2.0f, r * 0.065f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded), tf);
 }
 
 void SatLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -1381,9 +1377,9 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     }
     putImage (BinaryData::header_logo_png, BinaryData::header_logo_pngSize, 24.0f * k, 0.0f, 406.0f * k, hh);
     {
-        const float dw = 108.0f * k, dh = dw * 0.5667f;
+        const float dw = 84.0f * k, dh = dw * 0.5667f;
         putImage (BinaryData::header_diamond_png, BinaryData::header_diamond_pngSize,
-                  1264.0f * k - dw * 0.5f, 50.0f * k - dh * 0.5f, dw, dh);
+                  1262.5f * k - dw * 0.5f, 43.0f * k - dh * 0.5f, dw, dh);
     }
     putImage (BinaryData::wood_left_png, BinaryData::wood_left_pngSize, 0.0f, 0.0f, 24.0f * k, (float) getHeight());
     putImage (BinaryData::wood_right_png, BinaryData::wood_right_pngSize, 1320.0f * k, 0.0f, 24.0f * k, (float) getHeight());
