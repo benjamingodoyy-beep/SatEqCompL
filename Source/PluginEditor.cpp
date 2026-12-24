@@ -47,6 +47,7 @@ namespace
 //==============================================================================
 SatLookAndFeel::SatLookAndFeel()
 {
+    setDefaultSansSerifTypefaceName ("Segoe UI");
     setColour (juce::Slider::textBoxTextColourId, textColour);
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     setColour (juce::Slider::textBoxBackgroundColourId, plotColour);
@@ -61,9 +62,9 @@ SatLookAndFeel::SatLookAndFeel()
     setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
 }
 
-juce::Font SatLookAndFeel::getLabelFont (juce::Label&)           { return juce::Font (juce::FontOptions (13.0f)); }
-juce::Font SatLookAndFeel::getComboBoxFont (juce::ComboBox&)     { return juce::Font (juce::FontOptions (13.0f)); }
-juce::Font SatLookAndFeel::getPopupMenuFont()                    { return juce::Font (juce::FontOptions (13.0f)); }
+juce::Font SatLookAndFeel::getLabelFont (juce::Label&)           { return juce::Font (juce::FontOptions (14.5f)); }
+juce::Font SatLookAndFeel::getComboBoxFont (juce::ComboBox&)     { return juce::Font (juce::FontOptions (14.5f)); }
+juce::Font SatLookAndFeel::getPopupMenuFont()                    { return juce::Font (juce::FontOptions (14.5f)); }
 
 void SatLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                                        float pos, float startAngle, float endAngle, juce::Slider&)
@@ -127,14 +128,40 @@ void SatLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int widt
     juce::Rectangle<float> groove;
 
     if (vertical)
-        groove = juce::Rectangle<float> ((float) x + width * 0.5f - 3.0f, (float) y + 8.0f, 6.0f, (float) height - 16.0f);
+        groove = juce::Rectangle<float> ((float) x + width * 0.5f - 2.5f, (float) y + 8.0f, 5.0f, (float) height - 16.0f);
     else
-        groove = juce::Rectangle<float> ((float) x + 8.0f, (float) y + height * 0.5f - 3.0f, (float) width - 16.0f, 6.0f);
+        groove = juce::Rectangle<float> ((float) x + 8.0f, (float) y + height * 0.5f - 2.5f, (float) width - 16.0f, 5.0f);
 
-    g.setColour (juce::Colour (0xff050507));
+    // ticks on both sides of the track
+    {
+        const int n = vertical ? 21 : 31;
+        for (int i = 0; i < n; ++i)
+        {
+            const float t = (float) i / (float) (n - 1);
+            const bool major = (i % 5 == 0);
+            if (vertical)
+            {
+                const float ty = groove.getY() + t * groove.getHeight();
+                const float len = major ? 11.0f : 8.0f;
+                g.setColour (juce::Colour (0xffb2584a).withAlpha (major ? 0.85f : 0.55f));
+                g.fillRect (groove.getX() - 3.0f - len, ty - 0.5f, len, 1.0f);
+                g.fillRect (groove.getRight() + 3.0f, ty - 0.5f, len, 1.0f);
+            }
+            else
+            {
+                const float tx = groove.getX() + t * groove.getWidth();
+                const float len = major ? 7.0f : 5.0f;
+                g.setColour (juce::Colour (0xff8f9298).withAlpha (major ? 0.85f : 0.55f));
+                g.fillRect (tx - 0.5f, groove.getY() - 4.0f - len, 1.0f, len);
+                g.fillRect (tx - 0.5f, groove.getBottom() + 4.0f, 1.0f, len);
+            }
+        }
+    }
+
+    g.setColour (juce::Colour (0xff030404));
     g.fillRoundedRectangle (groove.expanded (1.5f), 4.0f);
-    g.setColour (juce::Colour (0xff121216));
-    g.fillRoundedRectangle (groove, 3.0f);
+    g.setColour (juce::Colour (0xff17181a));
+    g.fillRoundedRectangle (groove, 2.5f);
 
     juce::Rectangle<float> filled = groove;
     if (vertical)
@@ -142,32 +169,35 @@ void SatLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int widt
     else
         filled.setRight (sliderPos);
 
-    g.setColour (orangeColour.withAlpha (0.22f));
-    g.fillRoundedRectangle (filled.expanded (2.0f), 4.0f);
-    g.setColour (orangeColour.withAlpha (0.9f));
-    g.fillRoundedRectangle (filled, 3.0f);
+    const juce::Colour peach (0xfff0a878);
+    g.setColour (peach.withAlpha (0.18f));
+    g.fillRoundedRectangle (filled.expanded (1.5f), 3.5f);
+    g.setColour (peach);
+    g.fillRoundedRectangle (filled, 2.5f);
 
     const float cx = vertical ? groove.getCentreX() : sliderPos;
     const float cy = vertical ? sliderPos : groove.getCentreY();
-    const float tw = vertical ? 26.0f : 14.0f;
-    const float th = vertical ? 14.0f : 26.0f;
+    const float tw = vertical ? 30.0f : 15.0f;
+    const float th = vertical ? 16.0f : 30.0f;
     juce::Rectangle<float> thumb (cx - tw * 0.5f, cy - th * 0.5f, tw, th);
 
-    g.setColour (juce::Colours::black.withAlpha (0.5f));
-    g.fillRoundedRectangle (thumb.translated (0.0f, 2.0f), 3.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.fillRoundedRectangle (thumb.translated (0.0f, 2.0f), 3.5f);
 
-    juce::ColourGradient tg (juce::Colour (0xffe6e6ea), thumb.getX(), thumb.getY(),
-                             juce::Colour (0xff6a6c74), thumb.getX(), thumb.getBottom(), false);
+    juce::ColourGradient tg (juce::Colour (0xfff4f4f5), thumb.getX(), thumb.getY(),
+                             juce::Colour (0xff9b9da3), thumb.getX(), thumb.getBottom(), false);
     g.setGradientFill (tg);
-    g.fillRoundedRectangle (thumb, 3.0f);
-    g.setColour (juce::Colour (0xff08080a));
-    g.drawRoundedRectangle (thumb, 3.0f, 1.2f);
+    g.fillRoundedRectangle (thumb, 3.5f);
+    g.setColour (juce::Colour (0xff1a1b1d));
+    g.drawRoundedRectangle (thumb, 3.5f, 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.55f));
+    g.drawRoundedRectangle (thumb.reduced (1.2f), 2.8f, 0.8f);
 
-    g.setColour (juce::Colour (0xff1c1c20));
+    g.setColour (juce::Colour (0xff3a3b3f));
     if (vertical)
-        g.fillRect (thumb.getX() + 3.0f, thumb.getCentreY() - 1.0f, thumb.getWidth() - 6.0f, 2.0f);
+        g.fillRect (thumb.getX() + 4.0f, thumb.getCentreY() - 0.75f, thumb.getWidth() - 8.0f, 1.5f);
     else
-        g.fillRect (thumb.getCentreX() - 1.0f, thumb.getY() + 3.0f, 2.0f, thumb.getHeight() - 6.0f);
+        g.fillRect (thumb.getCentreX() - 0.75f, thumb.getY() + 4.0f, 1.5f, thumb.getHeight() - 8.0f);
 }
 
 void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool, bool)
@@ -1257,7 +1287,35 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
         g.fillRect (24.0f * k, 0.0f, 1296.0f * k, hh);
     }
     putImage (BinaryData::header_logo_png, BinaryData::header_logo_pngSize, 24.0f * k, 0.0f, 406.0f * k, hh);
-    putImage (BinaryData::header_diamond_png, BinaryData::header_diamond_pngSize, 1208.0f * k, 0.0f, 111.0f * k, hh);
+    {
+        const float cx = 1264.0f * k, cy = 50.0f * k, hw = 42.0f * k, hhh = 25.0f * k;
+        auto diamond = [&] (float sc)
+        {
+            juce::Path d;
+            d.startNewSubPath (cx, cy - hhh * sc);
+            d.lineTo (cx + hw * sc, cy);
+            d.lineTo (cx, cy + hhh * sc);
+            d.lineTo (cx - hw * sc, cy);
+            d.closeSubPath();
+            return d.createPathWithRoundedCorners (3.0f * k);
+        };
+
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillPath (diamond (1.0f), juce::AffineTransform::translation (0.0f, 2.0f * k));
+
+        juce::ColourGradient dg (juce::Colour (0xff1c1d1f), cx, cy - hhh, juce::Colour (0xff070808), cx, cy + hhh, false);
+        g.setGradientFill (dg);
+        g.fillPath (diamond (1.0f));
+        g.setColour (juce::Colour (0xfff0f0f0));
+        g.strokePath (diamond (1.0f), juce::PathStrokeType (2.0f * k));
+        g.setColour (juce::Colour (0xff9a9c9f));
+        g.strokePath (diamond (0.80f), juce::PathStrokeType (1.0f * k));
+
+        g.setColour (juce::Colours::white);
+        g.setFont (juce::FontOptions (12.0f * k, juce::Font::bold));
+        g.drawText ("DMIND", juce::Rectangle<float> (cx - 30.0f * k, cy - 8.0f * k, 60.0f * k, 16.0f * k),
+                    juce::Justification::centred);
+    }
     putImage (BinaryData::wood_left_png, BinaryData::wood_left_pngSize, 0.0f, 0.0f, 24.0f * k, (float) getHeight());
     putImage (BinaryData::wood_right_png, BinaryData::wood_right_pngSize, 1320.0f * k, 0.0f, 24.0f * k, (float) getHeight());
 
