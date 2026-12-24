@@ -167,14 +167,15 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
     if (button.getComponentID() == "led")
     {
         const bool on = ! button.getToggleState();
-        auto led = juce::Rectangle<float> (b.getX() + 2.0f, b.getCentreY() - 7.0f, 14.0f, 14.0f);
+        const float d = juce::jlimit (8.0f, 14.0f, b.getHeight() - 8.0f);
+        auto led = juce::Rectangle<float> (b.getX() + 4.0f, b.getCentreY() - d * 0.5f, d, d);
 
         const juce::Colour ledGreen (0xff3ddc4a);
 
         if (on)
         {
             g.setColour (ledGreen.withAlpha (0.40f));
-            g.fillEllipse (led.expanded (3.5f));
+            g.fillEllipse (led.expanded (2.5f));
         }
 
         juce::ColourGradient lg (on ? juce::Colour (0xffc9ffcf) : juce::Colour (0xff6a6c72), led.getCentreX() - 2.0f, led.getY() + 2.0f,
@@ -186,7 +187,7 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
 
         g.setColour (textColour);
         g.setFont (14.0f);
-        g.drawText (button.getButtonText(), b.withTrimmedLeft (24.0f), juce::Justification::centredLeft);
+        g.drawText (button.getButtonText(), b.withTrimmedLeft (d + 12.0f), juce::Justification::centredLeft);
     }
     else
     {
