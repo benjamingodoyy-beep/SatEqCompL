@@ -13,10 +13,27 @@ namespace
     const juce::Colour orangeColour(0xffe8943a);
     const juce::Colour ledOnColour (0xff55dd7a);
     const juce::Colour ledOffColour(0xff6d7174);
-    const juce::Colour bandColours[4] = { juce::Colour (0xff7b48bd), juce::Colour (0xffb04f69),
-                                          juce::Colour (0xffc08040), juce::Colour (0xff3f7ab8) };
-    const juce::Colour nodeColours[4] = { juce::Colour (0xff4fd0e0), juce::Colour (0xffe8943a),
-                                          juce::Colour (0xff4fd0e0), juce::Colour (0xffe8943a) };
+    const juce::Colour bandColours[4] = { juce::Colour (0xffb58cf2), juce::Colour (0xfff0788c),
+                                          juce::Colour (0xfff5a742), juce::Colour (0xff5cc8f0) };
+    const juce::Colour nodeColours[4] = { juce::Colour (0xffb58cf2), juce::Colour (0xfff0788c),
+                                          juce::Colour (0xfff5a742), juce::Colour (0xff5cc8f0) };
+
+    juce::Image getLedImage (bool on)
+    {
+        static juce::Image imgOn  = juce::ImageCache::getFromMemory (BinaryData::led_on_png,  BinaryData::led_on_pngSize);
+        static juce::Image imgOff = juce::ImageCache::getFromMemory (BinaryData::led_off_png, BinaryData::led_off_pngSize);
+        return on ? imgOn : imgOff;
+    }
+
+    juce::Image getSlopeFrame (int band)
+    {
+        static juce::Image frames[4] = {
+            juce::ImageCache::getFromMemory (BinaryData::slope_frame1_png, BinaryData::slope_frame1_pngSize),
+            juce::ImageCache::getFromMemory (BinaryData::slope_frame2_png, BinaryData::slope_frame2_pngSize),
+            juce::ImageCache::getFromMemory (BinaryData::slope_frame3_png, BinaryData::slope_frame3_pngSize),
+            juce::ImageCache::getFromMemory (BinaryData::slope_frame4_png, BinaryData::slope_frame4_pngSize) };
+        return frames[juce::jlimit (0, 3, band)];
+    }
 
     void paintPanelBackground (juce::Graphics& g, juce::Rectangle<float> r)
     {
@@ -63,7 +80,26 @@ SatLookAndFeel::SatLookAndFeel()
 }
 
 juce::Font SatLookAndFeel::getLabelFont (juce::Label&)           { return juce::Font (juce::FontOptions (14.5f)); }
-juce::Font SatLookAndFeel::getComboBoxFont (juce::ComboBox&)     { return juce::Font (juce::FontOptions (14.5f)); }
+juce::Font SatLookAndFeel::getComboBoxFont (juce::ComboBox& box)
+{
+    if (box.getComponentID() == "eqtype")
+        return juce::Font (juce::FontOptions (juce::jmax (8.0f, (float) box.getHeight() * 0.44f)));
+
+    return juce::Font (juce::FontOptions (14.5f));
+}
+
+void SatLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
+{
+    if (box.getComponentID() == "eqtype")
+    {
+        label.setBounds (1, 1, box.getWidth() - 15, box.getHeight() - 2);
+        label.setBorderSize (juce::BorderSize<int> (0, 5, 0, 0));
+        label.setFont (getComboBoxFont (box));
+        return;
+    }
+
+    juce::LookAndFeel_V4::positionComboBoxText (box, label);
+}
 juce::Font SatLookAndFeel::getPopupMenuFont()                    { return juce::Font (juce::FontOptions (14.5f)); }
 
 juce::Image SatLookAndFeel::getKnobImage (int diameter)
@@ -304,16 +340,26 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
 
         if (on)
         {
-            g.setColour (ledGreen.withAlpha (0.40f));
-            g.fillEllipse (led.expanded (2.5f));
+            g.setColour (ledGreen.withAlpha (0.28f));
+            g.fillEllipse (led.expanded (3.0f));
         }
 
-        juce::ColourGradient lg (on ? juce::Colour (0xffc4ffd2) : juce::Colour (0xff8a8e92), led.getCentreX() - 2.0f, led.getY() + 2.0f,
-                                 on ? juce::Colour (0xff1f9d49) : ledOffColour.darker (0.6f), led.getRight(), led.getBottom(), true);
-        g.setGradientFill (lg);
-        g.fillEllipse (led);
-        g.setColour (juce::Colours::white.withAlpha (0.35f));
-        g.drawEllipse (led, 1.0f);
+        const auto ledImg = getLedImage (on);
+        if (ledImg.isValid())
+        {
+            g.setOpacity (1.0f);
+            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+            g.drawImage (ledImg, led.expanded (d * 0.16f), juce::RectanglePlacement::centred);
+        }
+        else
+        {
+            juce::ColourGradient lg (on ? juce::Colour (0xffc4ffd2) : juce::Colour (0xff8a8e92), led.getCentreX() - 2.0f, led.getY() + 2.0f,
+                                     on ? juce::Colour (0xff1f9d49) : ledOffColour.darker (0.6f), led.getRight(), led.getBottom(), true);
+            g.setGradientFill (lg);
+            g.fillEllipse (led);
+            g.setColour (juce::Colours::white.withAlpha (0.35f));
+            g.drawEllipse (led, 1.0f);
+        }
 
         g.setColour (textColour);
         g.setFont (juce::FontOptions (14.0f));
@@ -428,8 +474,9 @@ EqDisplay::EqDisplay (SatEqCompLAudioProcessor& p) : proc (p)
 
 juce::Rectangle<float> EqDisplay::plotArea() const
 {
-    return getLocalBounds().toFloat().withTrimmedLeft (46.0f).withTrimmedRight (14.0f)
-                                     .withTrimmedTop (70.0f).withTrimmedBottom (26.0f);
+    const float sc = (float) getWidth() / 577.0f;
+    return getLocalBounds().toFloat().withTrimmedLeft (46.0f * sc).withTrimmedRight (20.0f * sc)
+                                     .withTrimmedTop (96.0f * sc).withTrimmedBottom (22.0f * sc);
 }
 
 float EqDisplay::freqToX (float f) const
@@ -494,7 +541,7 @@ float EqDisplay::nodeGain (int band) const
 int EqDisplay::findNode (juce::Point<float> pos) const
 {
     int best = -1;
-    float bestDist = 14.0f;
+    float bestDist = 14.0f * ((float) getWidth() / 577.0f);
 
     for (int b = 0; b < 4; ++b)
     {
@@ -513,6 +560,20 @@ int EqDisplay::findNode (juce::Point<float> pos) const
 
 void EqDisplay::mouseDown (const juce::MouseEvent& e)
 {
+    if (bypassRect.contains (e.position))
+    {
+        if (onBypassToggle)
+            onBypassToggle();
+        return;
+    }
+
+    if (spectrumRect.contains (e.position))
+    {
+        showSpectrum = ! showSpectrum;
+        repaint();
+        return;
+    }
+
     dragNode = findNode (e.position);
     if (dragNode >= 0)
         gesture (dragNode, true);
@@ -567,139 +628,310 @@ void EqDisplay::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelD
 
 void EqDisplay::paint (juce::Graphics& g)
 {
+    const float sc = (float) getWidth() / 577.0f;
+    auto S = [sc] (float v) { return v * sc; };
+
     auto full = getLocalBounds().toFloat();
     paintPanelBackground (g, full);
     g.setColour (borderColour);
     g.drawRoundedRectangle (full.reduced (0.5f), 8.0f, 1.5f);
 
-    g.setColour (textColour);
-    g.setFont (16.0f);
-    g.drawText ("EQ", juce::Rectangle<float> (40.0f, 8.0f, 80.0f, 22.0f), juce::Justification::centredLeft);
+    const float headH = S (30.0f);
+    const float bandH = S (58.0f);
 
-    auto area = plotArea();
-    g.setColour (plotColour);
-    g.fillRect (area);
+    // ---- header: EQ title, BYPASS / SPECTRUM toggles
+    g.setColour (juce::Colours::white);
+    g.setFont (juce::FontOptions (S (16.0f), juce::Font::bold));
+    g.drawText ("EQ", juce::Rectangle<float> (S (36.0f), 0.0f, S (40.0f), headH), juce::Justification::centredLeft);
 
-    g.setFont (11.0f);
-    for (float db : { -18.0f, -12.0f, -6.0f, 0.0f, 6.0f, 12.0f, 18.0f })
+    const bool bypassed = getValue ("eq_bypass") > 0.5f;
+    bypassRect   = juce::Rectangle<float> (S (84.0f), S (6.0f), S (70.0f), S (18.0f));
+    spectrumRect = juce::Rectangle<float> (S (160.0f), S (6.0f), S (86.0f), S (18.0f));
+
+    g.setFont (juce::FontOptions (S (11.5f)));
+    g.setColour (bypassed ? orangeColour : dimColour);
+    g.drawText ("[ BYPASS ]", bypassRect, juce::Justification::centred);
+    g.setColour (showSpectrum ? textColour : dimColour.darker (0.5f));
+    g.drawText ("[ SPECTRUM ]", spectrumRect, juce::Justification::centred);
+
+    // ---- band strip
     {
-        const float y = gainToY (db);
-        g.setColour (db == 0.0f ? juce::Colour (0xff3a4656) : juce::Colour (0xff1c2530));
-        g.drawHorizontalLine ((int) y, area.getX(), area.getRight());
-        g.setColour (dimColour);
-        g.drawText (juce::String (db > 0 ? "+" : "") + juce::String ((int) db) + " dB",
-                    juce::Rectangle<float> (2.0f, y - 7.0f, 42.0f, 14.0f), juce::Justification::centredRight);
+        auto row = juce::Rectangle<float> (S (1.0f), headH, full.getWidth() - S (2.0f), bandH);
+        g.setColour (juce::Colours::white.withAlpha (0.035f));
+        g.fillRect (row);
+        g.setColour (borderColour);
+        g.drawHorizontalLine ((int) headH, S (1.0f), full.getRight() - S (1.0f));
+        g.drawHorizontalLine ((int) (headH + bandH), S (1.0f), full.getRight() - S (1.0f));
     }
 
-    const float freqs[] = { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 };
-    const char* names[] = { "20", "50", "100", "200", "500", "1k", "2k", "5k", "10k", "20k" };
-    for (int i = 0; i < 10; ++i)
-    {
-        const float x = freqToX (freqs[i]);
-        g.setColour (juce::Colour (0xff1c2530));
-        g.drawVerticalLine ((int) x, area.getY(), area.getBottom());
-        g.setColour (dimColour);
-        g.drawText (names[i], juce::Rectangle<float> (x - 18.0f, area.getBottom() + 4.0f, 36.0f, 14.0f),
-                    juce::Justification::centred);
-    }
+    const float cw = (full.getWidth() - S (12.0f)) / 4.0f;
+    const char* typeShort[] = { "BELL", "LOW SHELF", "HIGH SHELF", "NOTCH", "HIGH PASS", "LOW PASS" };
+    (void) typeShort;
 
-    juce::Graphics::ScopedSaveState state (g);
-    g.reduceClipRegion (area.toNearestInt());
-
-    const double sr = proc.getSampleRate() > 0.0 ? proc.getSampleRate() : 44100.0;
-
-    juce::Path sp;
-    bool started = false;
-    float lastX = area.getX();
-    for (int i = 1; i < 1024; ++i)
-    {
-        const float f = (float) (i * sr / 2048.0);
-        if (f < 20.0f || f > 20000.0f)
-            continue;
-
-        const float x = freqToX (f);
-        const float t = juce::jlimit (0.0f, 1.0f, (spectrumDb[(size_t) i] + 100.0f) / 100.0f);
-        const float y = area.getBottom() - area.getHeight() * t;
-
-        if (! started)
-        {
-            sp.startNewSubPath (x, area.getBottom());
-            started = true;
-        }
-        sp.lineTo (x, y);
-        lastX = x;
-    }
-    if (started)
-    {
-        sp.lineTo (lastX, area.getBottom());
-        sp.closeSubPath();
-        g.setColour (SatLookAndFeel::accent().withAlpha (0.22f));
-        g.fillPath (sp);
-    }
-
-    const bool eqOn = getValue ("eq_bypass") < 0.5f;
-    juce::dsp::IIR::Coefficients<float>::Ptr coeffs[4][4];
-    int stageCount[4] = { 1, 1, 1, 1 };
     for (int b = 0; b < 4; ++b)
     {
         const juce::String n = juce::String (b + 1);
-        stageCount[b] = SatEqCompLAudioProcessor::makeBandCoefficients (
-            getType (b), (int) std::lround (getValue ("eq" + n + "_slope")), sr,
-            getValue ("eq" + n + "_freq"), getValue ("eq" + n + "_gain"), getValue ("eq" + n + "_q"),
-            coeffs[b]);
+        const float L = S (6.0f) + (float) b * cw;
+        const juce::Colour col = bandColours[b];
+
+        if (b > 0)
+        {
+            g.setColour (borderColour);
+            g.drawVerticalLine ((int) L, headH, headH + bandH);
+        }
+
+        // colour dot + number
+        const float dotY = headH + S (18.0f);
+        g.setColour (col.withAlpha (0.30f));
+        g.fillEllipse (L + S (6.0f) - S (6.0f), dotY - S (6.0f), S (12.0f), S (12.0f));
+        g.setColour (col);
+        g.fillEllipse (L + S (6.0f) - S (3.6f), dotY - S (3.6f), S (7.2f), S (7.2f));
+
+        g.setColour (col);
+        g.setFont (juce::FontOptions (S (13.5f), juce::Font::bold));
+        g.drawText (n, juce::Rectangle<float> (L + S (11.0f), dotY - S (9.0f), S (14.0f), S (18.0f)),
+                    juce::Justification::centred);
+
+        // readout box
+        const float fr = getValue ("eq" + n + "_freq");
+        const float ga = getValue ("eq" + n + "_gain");
+        const int type = getType (b);
+
+        auto rb = juce::Rectangle<float> (L + S (26.0f), headH + S (32.0f), S (84.0f), S (18.0f));
+        g.setColour (juce::Colour (0xff0e1112).interpolatedWith (col, 0.14f));
+        g.fillRoundedRectangle (rb, S (4.0f));
+        g.setColour (col.withAlpha (0.28f));
+        g.drawRoundedRectangle (rb.reduced (0.5f), S (4.0f), 1.0f);
+
+        const juce::Font rf (juce::FontOptions (S (9.6f)));
+        const juce::Colour bright = juce::Colour (0xfff2f2f4);
+        const juce::Colour unit = juce::Colour (0xff8d929c);
+
+        juce::String fv, fu;
+        if (fr >= 1000.0f)
+        {
+            const float kv = fr / 1000.0f;
+            fv = kv >= 10.0f ? juce::String (juce::roundToInt (kv)) : juce::String (kv, 1);
+            fu = " kHz";
+        }
+        else
+        {
+            fv = juce::String (juce::roundToInt (fr));
+            fu = " Hz";
+        }
+
+        juce::AttributedString as;
+        as.setJustification (juce::Justification::centred);
+        as.setWordWrap (juce::AttributedString::none);
+        as.append (fv, rf, bright);
+        as.append (fu, rf, unit);
+        as.append ("  |  ", rf, unit.darker (0.5f));
+
+        if (type < 3)
+        {
+            juce::String gs = juce::String (ga, 1);
+            if (ga > 0.049f)
+                gs = "+" + gs;
+            as.append (gs, rf, bright);
+            as.append (" dB", rf, unit);
+        }
+        else
+        {
+            as.append ("Q ", rf, unit);
+            as.append (juce::String (getValue ("eq" + n + "_q"), 2), rf, bright);
+        }
+        as.draw (g, rb);
+
+        // slope label above the selector
+        g.setColour (juce::Colour (0xffc4c8d0));
+        g.setFont (juce::FontOptions (S (8.5f)));
+        g.drawText ("SLOPE", juce::Rectangle<float> (L + S (108.0f), headH + S (3.0f), S (32.0f), S (10.0f)),
+                    juce::Justification::centred);
     }
 
-    juce::Path curve;
-    bool first = true;
-    for (float x = area.getX(); x <= area.getRight(); x += 2.0f)
+    // ---- plot
+    auto area = plotArea();
+    g.setColour (plotColour);
+    g.fillRoundedRectangle (area, S (3.0f));
+
+    const float freqs[] = { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 };
+    const char* names[] = { "20 Hz", "50", "100", "200", "500", "1k", "2k", "5k", "10k", "20k Hz" };
+
+    // minor vertical grid
+    for (float decade : { 10.0f, 100.0f, 1000.0f, 10000.0f })
     {
-        const float f = xToFreq (x);
-        double mag = 1.0;
-        if (eqOn)
-            for (int b = 0; b < 4; ++b)
-                for (int k = 0; k < stageCount[b]; ++k)
-                    mag *= coeffs[b][k]->getMagnitudeForFrequency ((double) f, sr);
+        for (int m = 1; m <= 9; ++m)
+        {
+            const float f = decade * (float) m;
+            if (f < 20.0f || f > 20000.0f)
+                continue;
+            bool major = false;
+            for (float mf : freqs)
+                if (std::abs (mf - f) < 0.5f)
+                    major = true;
 
-        const float db = juce::Decibels::gainToDecibels ((float) mag, -60.0f);
-        const float y = gainToY (juce::jlimit (-18.0f, 18.0f, db));
-
-        if (first) { curve.startNewSubPath (x, y); first = false; }
-        else       curve.lineTo (x, y);
+            g.setColour (major ? juce::Colour (0xff25353a) : juce::Colour (0xff152428));
+            g.drawVerticalLine ((int) freqToX (f), area.getY(), area.getBottom());
+        }
     }
-    g.setColour (SatLookAndFeel::accent());
-    g.strokePath (curve, juce::PathStrokeType (2.2f));
+
+    g.setFont (juce::FontOptions (S (9.5f)));
+    for (float db : { -18.0f, -12.0f, -6.0f, 0.0f, 6.0f, 12.0f, 18.0f })
+    {
+        const float y = gainToY (db);
+        g.setColour (db == 0.0f ? juce::Colour (0xff3a5058) : juce::Colour (0xff1d2d33));
+        g.drawHorizontalLine ((int) y, area.getX(), area.getRight());
+        g.setColour (dimColour);
+        g.drawText (juce::String (db > 0 ? "+" : "") + juce::String ((int) db) + " dB",
+                    juce::Rectangle<float> (S (1.0f), y - S (7.0f), S (42.0f), S (14.0f)), juce::Justification::centredRight);
+    }
+
+    for (int i = 0; i < 10; ++i)
+    {
+        const float x = freqToX (freqs[i]);
+        const float lw = (i == 0 || i == 9) ? S (44.0f) : S (30.0f);
+        const float lx = juce::jlimit (S (1.0f), (float) getWidth() - lw - S (1.0f), x - lw * 0.5f);
+        g.setColour (dimColour);
+        g.drawText (names[i], juce::Rectangle<float> (lx, area.getBottom() + S (4.0f), lw, S (14.0f)),
+                    juce::Justification::centred);
+    }
+
+    {
+        juce::Graphics::ScopedSaveState state (g);
+        g.reduceClipRegion (area.toNearestInt());
+
+        const double sr = proc.getSampleRate() > 0.0 ? proc.getSampleRate() : 44100.0;
+
+        if (showSpectrum)
+        {
+            juce::Path sp;
+            bool started = false;
+            float lastX = area.getX();
+            for (int i = 1; i < 1024; ++i)
+            {
+                const float f = (float) (i * sr / 2048.0);
+                if (f < 20.0f || f > 20000.0f)
+                    continue;
+
+                const float x = freqToX (f);
+                const float t = juce::jlimit (0.0f, 1.0f, (spectrumDb[(size_t) i] + 100.0f) / 100.0f);
+                const float y = area.getBottom() - area.getHeight() * t;
+
+                if (! started)
+                {
+                    sp.startNewSubPath (x, area.getBottom());
+                    started = true;
+                }
+                sp.lineTo (x, y);
+                lastX = x;
+            }
+            if (started)
+            {
+                sp.lineTo (lastX, area.getBottom());
+                sp.closeSubPath();
+                g.setColour (SatLookAndFeel::accent().withAlpha (0.16f));
+                g.fillPath (sp);
+            }
+        }
+
+        const bool eqOn = getValue ("eq_bypass") < 0.5f;
+        juce::dsp::IIR::Coefficients<float>::Ptr coeffs[4][4];
+        int stageCount[4] = { 1, 1, 1, 1 };
+        for (int b = 0; b < 4; ++b)
+        {
+            const juce::String n = juce::String (b + 1);
+            stageCount[b] = SatEqCompLAudioProcessor::makeBandCoefficients (
+                getType (b), (int) std::lround (getValue ("eq" + n + "_slope")), sr,
+                getValue ("eq" + n + "_freq"), getValue ("eq" + n + "_gain"), getValue ("eq" + n + "_q"),
+                coeffs[b]);
+        }
+
+        juce::Path curve;
+        bool first = true;
+        for (float x = area.getX(); x <= area.getRight(); x += 2.0f)
+        {
+            const float f = xToFreq (x);
+            double mag = 1.0;
+            if (eqOn)
+                for (int b = 0; b < 4; ++b)
+                    for (int k = 0; k < stageCount[b]; ++k)
+                        mag *= coeffs[b][k]->getMagnitudeForFrequency ((double) f, sr);
+
+            const float db = juce::Decibels::gainToDecibels ((float) mag, -60.0f);
+            const float y = gainToY (juce::jlimit (-18.0f, 18.0f, db));
+
+            if (first) { curve.startNewSubPath (x, y); first = false; }
+            else       curve.lineTo (x, y);
+        }
+
+        {
+            juce::Path under (curve);
+            under.lineTo (area.getRight(), area.getBottom());
+            under.lineTo (area.getX(), area.getBottom());
+            under.closeSubPath();
+            juce::ColourGradient ug (SatLookAndFeel::accent().withAlpha (0.30f), 0.0f, area.getY(),
+                                     SatLookAndFeel::accent().withAlpha (0.05f), 0.0f, area.getBottom(), false);
+            g.setGradientFill (ug);
+            g.fillPath (under);
+        }
+
+        g.setColour (SatLookAndFeel::accent());
+        g.strokePath (curve, juce::PathStrokeType (juce::jmax (2.0f, S (2.2f))));
+    }
+
+    // ---- nodes (may overhang the plot edges)
+    {
+        juce::Graphics::ScopedSaveState state (g);
+        g.reduceClipRegion (area.expanded (S (13.0f)).toNearestInt());
+
+        for (int b = 0; b < 4; ++b)
+        {
+            const juce::String n = juce::String (b + 1);
+            const float fr = getValue ("eq" + n + "_freq");
+            const float ga = nodeGain (b);
+            const float cx = freqToX (fr);
+            const float cy = gainToY (ga);
+            const bool active = (b == hoverNode || b == dragNode);
+            const float rr = S (9.5f);
+
+            g.setColour (nodeColours[b].withAlpha (active ? 0.38f : 0.20f));
+            g.fillEllipse (cx - rr - S (3.5f), cy - rr - S (3.5f), (rr + S (3.5f)) * 2.0f, (rr + S (3.5f)) * 2.0f);
+            g.setColour (juce::Colour (0xff0b1517));
+            g.fillEllipse (cx - rr, cy - rr, rr * 2.0f, rr * 2.0f);
+            g.setColour (nodeColours[b]);
+            g.drawEllipse (cx - rr, cy - rr, rr * 2.0f, rr * 2.0f, juce::jmax (1.5f, S (1.8f)));
+            g.setFont (juce::FontOptions (S (11.0f), juce::Font::bold));
+            g.drawText (n, juce::Rectangle<float> (cx - rr, cy - rr, rr * 2.0f, rr * 2.0f), juce::Justification::centred);
+        }
+    }
 
     for (int b = 0; b < 4; ++b)
     {
+        if (! (b == hoverNode || b == dragNode))
+            continue;
+
         const juce::String n = juce::String (b + 1);
         const float fr = getValue ("eq" + n + "_freq");
         const float ga = nodeGain (b);
         const float cx = freqToX (fr);
         const float cy = gainToY (ga);
-        const bool active = (b == hoverNode || b == dragNode);
 
-        g.setColour (nodeColours[b].withAlpha (active ? 0.5f : 0.25f));
-        g.fillEllipse (cx - 11.0f, cy - 11.0f, 22.0f, 22.0f);
-        g.setColour (nodeColours[b]);
-        g.drawEllipse (cx - 9.0f, cy - 9.0f, 18.0f, 18.0f, 1.5f);
-        g.setColour (juce::Colours::white);
-        g.setFont (12.0f);
-        g.drawText (n, juce::Rectangle<float> (cx - 9.0f, cy - 9.0f, 18.0f, 18.0f), juce::Justification::centred);
+        const char* typeNames[] = { "Bell", "Low Shelf", "High Shelf", "Notch", "High Pass", "Low Pass" };
+        juce::String txt = juce::String (typeNames[juce::jlimit (0, 5, getType (b))]) + "  " + juce::String ((int) fr) + " Hz";
+        if (getType (b) < 3)
+            txt += "  " + juce::String (ga, 1) + " dB";
+        txt += "  Q " + juce::String (getValue ("eq" + n + "_q"), 2);
 
-        if (active)
-        {
-            const char* typeNames[] = { "Bell", "Low Shelf", "High Shelf", "Notch", "High Pass", "Low Pass" };
-            juce::String txt = juce::String (typeNames[juce::jlimit (0, 5, getType (b))]) + "  " + juce::String ((int) fr) + " Hz";
-            if (getType (b) < 3)
-                txt += "  " + juce::String (ga, 1) + " dB";
-            txt += "  Q " + juce::String (getValue ("eq" + n + "_q"), 2);
-            auto tb = juce::Rectangle<float> (cx - 100.0f, cy - 36.0f, 200.0f, 18.0f);
-            tb = tb.withX (juce::jlimit (area.getX(), area.getRight() - 200.0f, tb.getX()));
-            g.setColour (juce::Colour (0xdd0b1018));
-            g.fillRoundedRectangle (tb, 4.0f);
-            g.setColour (textColour);
-            g.drawText (txt, tb, juce::Justification::centred);
-        }
+        const float tw = S (200.0f);
+        auto tb = juce::Rectangle<float> (cx - tw * 0.5f, cy - S (38.0f), tw, S (18.0f));
+        tb = tb.withX (juce::jlimit (area.getX(), area.getRight() - tw, tb.getX()));
+        if (tb.getY() < area.getY())
+            tb = tb.withY (cy + S (14.0f));
+        g.setColour (juce::Colour (0xdd0b1018));
+        g.fillRoundedRectangle (tb, 4.0f);
+        g.setColour (textColour);
+        g.setFont (juce::FontOptions (S (11.0f)));
+        g.drawText (txt, tb, juce::Justification::centred);
     }
 }
 
@@ -837,37 +1069,51 @@ void ScopeView::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-BandSlopeSelector::BandSlopeSelector (juce::ComboBox& typeBox, juce::ComboBox& slopeBox, juce::Colour c)
-    : typeCombo (typeBox), slopeCombo (slopeBox), colour (c)
+BandSlopeSelector::BandSlopeSelector (juce::ComboBox& typeBox, juce::ComboBox& slopeBox, juce::Colour c, int bandIndex)
+    : typeCombo (typeBox), slopeCombo (slopeBox), colour (c), band (bandIndex)
 {
     setRepaintsOnMouseActivity (true);
 }
 
 juce::Rectangle<float> BandSlopeSelector::iconArea() const
 {
-    return getLocalBounds().toFloat().removeFromTop ((float) getHeight() * 0.62f);
+    return getLocalBounds().toFloat().removeFromTop ((float) getHeight() * 0.74f);
 }
 
 juce::Rectangle<float> BandSlopeSelector::dotsArea() const
 {
-    return getLocalBounds().toFloat().withTrimmedTop ((float) getHeight() * 0.62f);
+    return getLocalBounds().toFloat().withTrimmedTop ((float) getHeight() * 0.74f);
 }
 
 void BandSlopeSelector::paint (juce::Graphics& g)
 {
-    auto b = getLocalBounds().toFloat().reduced (0.5f);
+    auto btn = iconArea().reduced (0.5f);
     const int type = juce::jlimit (0, 5, typeCombo.getSelectedItemIndex());
     const int slope = juce::jlimit (0, 3, slopeCombo.getSelectedItemIndex());
     const bool slopeActive = type >= 4;
 
-    juce::ColourGradient bg (colour.brighter (0.15f), b.getX(), b.getY(),
-                             colour.darker (0.55f), b.getX(), b.getBottom(), false);
-    g.setGradientFill (bg);
-    g.fillRoundedRectangle (b, 5.0f);
-    g.setColour (juce::Colours::white.withAlpha (isMouseOver() ? 0.45f : 0.18f));
-    g.drawRoundedRectangle (b, 5.0f, 1.0f);
+    const auto frame = getSlopeFrame (band);
+    if (frame.isValid())
+    {
+        g.setOpacity (1.0f);
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (frame, btn, juce::RectanglePlacement::centred);
+    }
+    else
+    {
+        juce::ColourGradient bg (colour.darker (0.3f), btn.getX(), btn.getY(),
+                                 colour.darker (0.8f), btn.getX(), btn.getBottom(), false);
+        g.setGradientFill (bg);
+        g.fillRoundedRectangle (btn, 5.0f);
+    }
 
-    auto ic = iconArea().reduced (5.0f, 3.0f);
+    if (isMouseOver())
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.fillRoundedRectangle (btn.reduced (btn.getWidth() * 0.08f), 4.0f);
+    }
+
+    auto ic = btn.reduced (btn.getWidth() * 0.25f, btn.getHeight() * 0.29f);
     const float x0 = ic.getX(), x1 = ic.getRight(), yt = ic.getY(), yb = ic.getBottom();
     const float ym = ic.getCentreY(), xm = ic.getCentreX();
 
@@ -875,29 +1121,42 @@ void BandSlopeSelector::paint (juce::Graphics& g)
     switch (type)
     {
         case 1:  p.startNewSubPath (x0, yt); p.lineTo (xm - 2.0f, yt);
-                 p.cubicTo (xm + 1.0f, yt, xm - 1.0f, ym + 2.0f, xm + 2.0f, ym + 2.0f); p.lineTo (x1, ym + 2.0f); break;
-        case 2:  p.startNewSubPath (x0, ym + 2.0f); p.lineTo (xm - 2.0f, ym + 2.0f);
-                 p.cubicTo (xm + 1.0f, ym + 2.0f, xm - 1.0f, yt, xm + 2.0f, yt); p.lineTo (x1, yt); break;
-        case 3:  p.startNewSubPath (x0, ym); p.lineTo (xm - 4.0f, ym);
-                 p.quadraticTo (xm - 1.0f, ym, xm, yb); p.quadraticTo (xm + 1.0f, ym, xm + 4.0f, ym); p.lineTo (x1, ym); break;
+                 p.cubicTo (xm + 1.0f, yt, xm - 1.0f, yb, xm + 2.0f, yb); p.lineTo (x1, yb); break;
+        case 2:  p.startNewSubPath (x0, yb); p.lineTo (xm - 2.0f, yb);
+                 p.cubicTo (xm + 1.0f, yb, xm - 1.0f, yt, xm + 2.0f, yt); p.lineTo (x1, yt); break;
+        case 3:  p.startNewSubPath (x0, ym); p.lineTo (xm - 3.0f, ym);
+                 p.quadraticTo (xm - 1.0f, ym, xm, yb); p.quadraticTo (xm + 1.0f, ym, xm + 3.0f, ym); p.lineTo (x1, ym); break;
         case 4:  p.startNewSubPath (x0, yb); p.quadraticTo (xm - 2.0f, yb, xm + 1.0f, ym); p.quadraticTo (xm + 3.0f, yt, x1, yt); break;
         case 5:  p.startNewSubPath (x0, yt); p.quadraticTo (xm - 3.0f, yt, xm - 1.0f, ym); p.quadraticTo (xm + 2.0f, yb, x1, yb); break;
-        default: p.startNewSubPath (x0, ym + 2.0f); p.lineTo (xm - 5.0f, ym + 2.0f);
-                 p.quadraticTo (xm, yt - 3.0f, xm + 5.0f, ym + 2.0f); p.lineTo (x1, ym + 2.0f); break;
+        default: p.startNewSubPath (x0, yb);
+                 p.cubicTo (xm - (x1 - x0) * 0.12f, yb, xm - (x1 - x0) * 0.22f, yt, xm, yt);
+                 p.cubicTo (xm + (x1 - x0) * 0.22f, yt, xm + (x1 - x0) * 0.12f, yb, x1, yb); break;
     }
-    g.setColour (juce::Colours::white);
-    g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (juce::Colour (0xfff0f0f2));
+    g.strokePath (p, juce::PathStrokeType (juce::jmax (1.6f, btn.getWidth() * 0.085f),
+                                           juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     auto da = dotsArea();
-    const float dd = 3.6f, dg = 3.2f;
+    const float dd = juce::jmax (2.6f, getWidth() * 0.15f);
+    const float dg = dd * 0.7f;
     const float total = 4.0f * dd + 3.0f * dg;
     float dx = da.getCentreX() - total * 0.5f;
     for (int i = 0; i < 4; ++i)
     {
         const bool lit = i <= slope;
-        const float a = slopeActive ? 1.0f : 0.45f;
-        g.setColour (lit ? juce::Colours::white.withAlpha (a) : juce::Colours::black.withAlpha (0.45f));
-        g.fillEllipse (dx, da.getCentreY() - dd * 0.5f - 0.5f, dd, dd);
+        const float a = slopeActive ? 1.0f : 0.55f;
+        const float dy = da.getCentreY() - dd * 0.5f;
+        if (lit)
+        {
+            g.setColour (colour.withAlpha (0.30f * a));
+            g.fillEllipse (dx - dd * 0.3f, dy - dd * 0.3f, dd * 1.6f, dd * 1.6f);
+            g.setColour (colour.withAlpha (a));
+        }
+        else
+        {
+            g.setColour (juce::Colour (0xff3d4046));
+        }
+        g.fillEllipse (dx, dy, dd, dd);
         dx += dd + dg;
     }
 }
@@ -935,7 +1194,7 @@ void BandSlopeSelector::mouseWheelMove (const juce::MouseEvent& e, const juce::M
     const int dir = accum > 0.0f ? 1 : -1;
     accum = 0.0f;
 
-    if (e.position.y >= (float) getHeight() * 0.62f)
+    if (e.position.y >= (float) getHeight() * 0.74f)
         stepSlope (dir);
     else
         stepType (dir);
@@ -943,7 +1202,7 @@ void BandSlopeSelector::mouseWheelMove (const juce::MouseEvent& e, const juce::M
 
 void BandSlopeSelector::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.position.y >= (float) getHeight() * 0.62f)
+    if (e.position.y >= (float) getHeight() * 0.74f)
     {
         const float t = (e.position.x / (float) getWidth());
         slopeCombo.setSelectedItemIndex (juce::jlimit (0, 3, (int) (t * 4.0f)), juce::sendNotificationSync);
@@ -1072,8 +1331,10 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     aAll  = std::make_unique<BA> (ap, "bypass_all", bypassAllBtn);
     aWidth = std::make_unique<BA> (ap, "width_bypass", widthBypassBtn);
 
+    eqDisplay.onBypassToggle = [this] { eqBypassBtn.triggerClick(); };
+
     {
-        const juce::StringArray types { "Bell", "Low Shelf", "High Shelf", "Notch", "High Pass", "Low Pass" };
+        const juce::StringArray types { "BELL", "LOW SHELF", "HIGH SHELF", "NOTCH", "HIGH PASS", "LOW PASS" };
         const juce::StringArray slopes { "12", "24", "36", "48" };
         const juce::StringArray mods { "EQ", "Saturator", "Limiter", "Width" };
         using CA = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
@@ -1085,8 +1346,12 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
             bandLabel[b].setText (n, juce::dontSendNotification);
             bandLabel[b].setJustificationType (juce::Justification::centred);
             bandLabel[b].setColour (juce::Label::textColourId, SatLookAndFeel::accent());
-            addAndMakeVisible (bandLabel[b]);
 
+            typeCombo[b].setComponentID ("eqtype");
+            typeCombo[b].setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff101214).interpolatedWith (bandColours[b], 0.16f));
+            typeCombo[b].setColour (juce::ComboBox::outlineColourId, bandColours[b].withAlpha (0.35f));
+            typeCombo[b].setColour (juce::ComboBox::textColourId, bandColours[b]);
+            typeCombo[b].setColour (juce::ComboBox::arrowColourId, bandColours[b]);
             typeCombo[b].addItemList (types, 1);
             slopeCombo[b].addItemList (slopes, 1);
             slotCombo[b].addItemList (mods, 1);
@@ -1105,7 +1370,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
             lastSlot[b] = slotCombo[b].getSelectedItemIndex();
             slopeCombo[b].setVisible (false);
 
-            bandSel[b] = std::make_unique<BandSlopeSelector> (typeCombo[b], slopeCombo[b], bandColours[b]);
+            bandSel[b] = std::make_unique<BandSlopeSelector> (typeCombo[b], slopeCombo[b], bandColours[b], b);
             addAndMakeVisible (*bandSel[b]);
         }
 
@@ -1378,7 +1643,7 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     }
     putImage (BinaryData::header_logo_png, BinaryData::header_logo_pngSize, 24.0f * k, 0.0f, 406.0f * k, hh);
     {
-        const float dw = 84.0f * k, dh = dw * 0.5667f;
+        const float dw = 84.0f * k, dh = dw * 0.5646f;
         putImage (BinaryData::header_diamond_png, BinaryData::header_diamond_pngSize,
                   1262.5f * k - dw * 0.5f, 43.0f * k - dh * 0.5f, dw, dh);
     }
@@ -1422,7 +1687,7 @@ void SatEqCompLAudioProcessorEditor::resized()
     };
 
     eqDisplay.setBounds (R (224, 72, 577, 242));
-    eqBypassBtn.setBounds (R (234, 80, 22, 22));
+    eqBypassBtn.setBounds (R (230, 75, 24, 24));
 
     inMeter.setBounds (R (823, 72, 75, 294));
     outMeter.setBounds (R (921, 72, 76, 294));
@@ -1453,10 +1718,9 @@ void SatEqCompLAudioProcessorEditor::resized()
 
     for (int b = 0; b < 4; ++b)
     {
-        const float gx = 266.0f + (float) b * 132.0f;
-        bandLabel[b].setBounds (R (gx, 104, 16, 22));
-        typeCombo[b].setBounds (R (gx + 18.0f, 104, 56, 22));
-        bandSel[b]->setBounds (R (gx + 78.0f, 100, 28, 31));
+        const float gx = 224.0f + 6.0f + (float) b * ((577.0f - 12.0f) / 4.0f);
+        typeCombo[b].setBounds (R (gx + 26.0f, 72.0f + 37.0f, 84, 22));
+        bandSel[b]->setBounds (R (gx + 113.0f, 72.0f + 43.0f, 24, 40));
         slotLed[b].setBounds (R (288.0f + (float) b * 176.0f, 531, 24, 24));
         slotCombo[b].setBounds (R (288.0f + (float) b * 176.0f + 30.0f, 531, 100, 24));
     }
