@@ -32,7 +32,11 @@ public:
 
     static juce::Colour accent() { return juce::Colour (0xff39c6e6); }
 
+    void setUiScale (float s) { uiScale = juce::jlimit (0.6f, 1.6f, s); }
+    float getUiScale() const { return uiScale; }
+
 private:
+    float uiScale = 1.0f;
     std::map<int, juce::Image> knobImages;
 };
 
@@ -147,7 +151,7 @@ struct KnobControl
                 const juce::String& paramId, const juce::String& name,
                 juce::Slider::SliderStyle style);
 
-    void setBoundsTop (juce::Rectangle<int> r);
+    void setBoundsTop (juce::Rectangle<int> r, float scale = 1.0f);
 };
 
 //==============================================================================
