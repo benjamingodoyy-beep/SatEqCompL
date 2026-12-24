@@ -41,6 +41,13 @@ target_sources(SatEqCompL PRIVATE
     Source/PluginEditor.cpp
     Source/PluginEditor.h)
 
+juce_add_binary_data(SatEqCompLAssets SOURCES
+    Assets/wood_left.png
+    Assets/wood_right.png
+    Assets/header_fill.png
+    Assets/header_logo.png
+    Assets/header_diamond.png)
+
 target_compile_definitions(SatEqCompL PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -48,6 +55,7 @@ target_compile_definitions(SatEqCompL PUBLIC
 
 target_link_libraries(SatEqCompL
     PRIVATE
+        SatEqCompLAssets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
