@@ -20,7 +20,11 @@ public:
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&,
                            bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 
-    static juce::Colour accent() { return juce::Colour (0xff39c6e6); }
+    juce::Font getLabelFont (juce::Label&) override;
+    juce::Font getComboBoxFont (juce::ComboBox&) override;
+    juce::Font getPopupMenuFont() override;
+
+    static juce::Colour accent() { return juce::Colour (0xff4fcfd6); }
 };
 
 //==============================================================================
@@ -33,6 +37,28 @@ public:
 
 private:
     Type type;
+};
+
+//==============================================================================
+class BandSlopeSelector : public juce::Component
+{
+public:
+    BandSlopeSelector (juce::ComboBox& typeBox, juce::ComboBox& slopeBox, juce::Colour c);
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+private:
+    juce::Rectangle<float> iconArea() const;
+    juce::Rectangle<float> dotsArea() const;
+    void stepSlope (int dir);
+    void stepType (int dir);
+
+    juce::ComboBox& typeCombo;
+    juce::ComboBox& slopeCombo;
+    juce::Colour colour;
+    float accum = 0.0f;
 };
 
 //==============================================================================
@@ -166,6 +192,7 @@ private:
 
     juce::Label bandLabel[4];
     juce::ComboBox typeCombo[4], slopeCombo[4], slotCombo[4];
+    std::unique_ptr<BandSlopeSelector> bandSel[4];
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> aType[4], aSlope[4], aSlot[4];
     int lastSlot[4] { 0, 1, 2, 3 };
     bool swapping = false;
