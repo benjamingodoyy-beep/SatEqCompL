@@ -203,6 +203,7 @@ void SatLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int widt
                                 .scaled (sc)
                                 .rotated (angle)
                                 .translated (centre.x, centre.y);
+            g.setOpacity (1.0f);
             g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
             g.drawImageTransformed (knobImg, tf, false);
         }
