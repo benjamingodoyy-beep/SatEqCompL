@@ -196,7 +196,7 @@ void SatLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int widt
 
     {
         auto img = getKnobImage (juce::jmax (16, juce::roundToInt (r * 2.0f)));
-        g.setImageResampling (juce::Graphics::highResamplingQuality);
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
         g.drawImage (img, juce::Rectangle<float> (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f));
     }
 
