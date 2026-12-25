@@ -38,7 +38,14 @@ int SatEqCompLAudioProcessor::makeBandCoefficients (int type, int slope, double 
         case 4:
         case 5:
         {
-            const int n = juce::jlimit (1, 4, slope + 1);
+            // slope index: 0 = off (pass-through), 1..4 = 12, 24, 36, 48 dB/oct
+            if (slope <= 0)
+            {
+                out[0] = new C (1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+                return 1;
+            }
+
+            const int n = juce::jlimit (1, 4, slope);
             const int order = n * 2;
             for (int k = 1; k <= n; ++k)
             {
@@ -81,7 +88,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SatEqCompLAudioProcessor::cr
                                           defType[b]));
         layout.add (std::make_unique<CP> (juce::ParameterID { "eq" + n + "_slope", 1 },
                                           "EQ " + n + " Slope (dB/oct)",
-                                          juce::StringArray { "12", "24", "36", "48" }, 1));
+                                          juce::StringArray { "0", "12", "24", "36", "48" }, 2));
     }
 
     for (int s = 0; s < 4; ++s)
@@ -96,7 +103,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SatEqCompLAudioProcessor::cr
     layout.add (std::make_unique<FP> (juce::ParameterID { "sat_wet", 1 }, "Wet", NR (0.0f, 1.0f, 0.001f), 0.5f));
 
     layout.add (std::make_unique<BP> (juce::ParameterID { "lim_bypass", 1 }, "Limiter Bypass", false));
-    layout.add (std::make_unique<FP> (juce::ParameterID { "lim_gain", 1 }, "Limiter Gain", NR (-12.0f, 24.0f, 0.01f), 0.0f));
+    layout.add (std::make_unique<FP> (juce::ParameterID { "lim_gain", 1 }, "Limiter Gain", NR (-12.0f, 6.0f, 0.01f), 0.0f));
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_threshold", 1 }, "Threshold", NR (-30.0f, 0.0f, 0.01f), -1.0f));
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_ceiling", 1 }, "Ceiling", NR (-12.0f, 0.0f, 0.01f), -1.0f));
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_lookahead", 1 }, "Lookahead (ms)", NR (0.0f, 5.0f, 0.01f), 1.0f));
