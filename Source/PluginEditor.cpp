@@ -35,6 +35,43 @@ namespace
         return frames[juce::jlimit (0, 3, band)];
     }
 
+    // Limiter fader artwork geometry (fractions of the cropped 1700 x 1565 source image)
+    constexpr float lfAspect = 1700.0f / 1565.0f;
+    const float lfColX[3]    = { 0.13765f, 0.49794f, 0.85824f };
+    const float lfScaleDb[11] = { 6.0f, 3.0f, 0.0f, -3.0f, -6.0f, -10.0f, -15.0f, -20.0f, -30.0f, -40.0f, -60.0f };
+    const float lfScaleY[11]  = { 0.1048f, 0.1898f, 0.2741f, 0.3591f, 0.4441f, 0.5329f, 0.6128f, 0.6907f, 0.7744f, 0.8383f, 0.8946f };
+    constexpr float lfCapW = 0.11765f, lfCapH = 0.18647f, lfSeam = 0.5426f;
+    const char* const lfIds[3]   = { "lim_gain", "lim_threshold", "lim_ceiling" };
+    const char* const lfNames[3] = { "GAIN", "THRESHOLD", "CEILING" };
+
+    float lfDbToFrac (float db)
+    {
+        db = juce::jlimit (-60.0f, 6.0f, db);
+        for (int i = 0; i < 10; ++i)
+        {
+            if (db >= lfScaleDb[i + 1])
+            {
+                const float t = (db - lfScaleDb[i]) / (lfScaleDb[i + 1] - lfScaleDb[i]);
+                return lfScaleY[i] + t * (lfScaleY[i + 1] - lfScaleY[i]);
+            }
+        }
+        return lfScaleY[10];
+    }
+
+    float lfFracToDb (float f)
+    {
+        f = juce::jlimit (lfScaleY[0], lfScaleY[10], f);
+        for (int i = 0; i < 10; ++i)
+        {
+            if (f <= lfScaleY[i + 1])
+            {
+                const float t = (f - lfScaleY[i]) / (lfScaleY[i + 1] - lfScaleY[i]);
+                return lfScaleDb[i] + t * (lfScaleDb[i + 1] - lfScaleDb[i]);
+            }
+        }
+        return lfScaleDb[10];
+    }
+
     void paintPanelBackground (juce::Graphics& g, juce::Rectangle<float> r)
     {
         juce::ColourGradient grad (juce::Colour (0xff232425), 0.0f, r.getY(),
@@ -1244,6 +1281,193 @@ void BandSlopeSelector::mouseDown (const juce::MouseEvent& e)
 }
 
 //==============================================================================
+LimiterFaders::LimiterFaders (SatEqCompLAudioProcessor& p) : proc (p) {}
+
+juce::Rectangle<float> LimiterFaders::imageRect() const
+{
+    auto r = getLocalBounds().toFloat();
+    const float top = juce::jmax (10.0f, r.getHeight() * 0.075f);
+    const float bottom = juce::jmax (12.0f, r.getHeight() * 0.095f);
+    auto area = r.withTrimmedTop (top).withTrimmedBottom (bottom);
+    const float w = juce::jmin (area.getWidth(), area.getHeight() * lfAspect);
+    const float h = w / lfAspect;
+    return juce::Rectangle<float> (w, h).withCentre (area.getCentre());
+}
+
+juce::RangedAudioParameter* LimiterFaders::param (int i) const
+{
+    return proc.apvts.getParameter (lfIds[i]);
+}
+
+float LimiterFaders::getDb (int i) const
+{
+    return proc.apvts.getRawParameterValue (lfIds[i])->load();
+}
+
+void LimiterFaders::setDb (int i, float db)
+{
+    if (auto* prm = param (i))
+    {
+        const auto rg = prm->getNormalisableRange();
+        prm->setValueNotifyingHost (prm->convertTo0to1 (juce::jlimit (rg.start, rg.end, db)));
+    }
+}
+
+int LimiterFaders::faderAt (juce::Point<float> p) const
+{
+    auto ir = imageRect();
+    int best = -1;
+    float bestDist = 0.18f * ir.getWidth();
+
+    for (int i = 0; i < 3; ++i)
+    {
+        const float d = std::abs (p.x - (ir.getX() + lfColX[i] * ir.getWidth()));
+        if (d < bestDist)
+        {
+            bestDist = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+void LimiterFaders::paint (juce::Graphics& g)
+{
+    static const juce::Image bg  = juce::ImageCache::getFromMemory (BinaryData::limiter_faders_png, BinaryData::limiter_faders_pngSize);
+    static const juce::Image cap = juce::ImageCache::getFromMemory (BinaryData::fader_cap_png, BinaryData::fader_cap_pngSize);
+
+    auto ir = imageRect();
+    g.setOpacity (1.0f);
+    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+    if (bg.isValid())
+        g.drawImage (bg, ir);
+
+    const float topStrip = juce::jmax (10.0f, (float) getHeight() * 0.075f);
+    const float bottomStrip = juce::jmax (12.0f, (float) getHeight() * 0.095f);
+    const float colW = 0.34f * ir.getWidth();
+
+    for (int i = 0; i < 3; ++i)
+    {
+        const bool active = (i == dragging || i == hover);
+        const float db = getDb (i);
+        const float cx = ir.getX() + lfColX[i] * ir.getWidth();
+        const float cy = ir.getY() + lfDbToFrac (db) * ir.getHeight();
+        const float cw = lfCapW * ir.getWidth();
+        const float ch = lfCapH * ir.getWidth();
+
+        if (cap.isValid())
+        {
+            auto capR = juce::Rectangle<float> (cx - cw * 0.5f, cy - ch * lfSeam, cw, ch);
+            g.setOpacity (1.0f);
+            g.drawImage (cap, capR);
+            if (active)
+            {
+                g.setColour (juce::Colours::white.withAlpha (0.12f));
+                g.fillRoundedRectangle (capR.reduced (cw * 0.08f, ch * 0.08f), 2.0f);
+            }
+        }
+
+        g.setColour (juce::Colour (active ? 0xfff2e4c4 : 0xffe3d2ae));
+        g.setFont (juce::FontOptions (topStrip * 0.78f, juce::Font::bold));
+        g.drawFittedText (lfNames[i],
+                          juce::Rectangle<float> (cx - colW * 0.5f, ir.getY() - topStrip, colW, topStrip).toNearestInt(),
+                          juce::Justification::centred, 1, 0.6f);
+
+        g.setColour (juce::Colour (active ? 0xfff2e4c4 : 0xffdccaa4));
+        g.setFont (juce::FontOptions (bottomStrip * 0.74f));
+        g.drawFittedText (juce::String (db, 2) + " dB",
+                          juce::Rectangle<float> (cx - colW * 0.5f, ir.getBottom(), colW, bottomStrip).toNearestInt(),
+                          juce::Justification::centred, 1, 0.6f);
+    }
+}
+
+void LimiterFaders::mouseDown (const juce::MouseEvent& e)
+{
+    dragging = faderAt (e.position);
+    if (dragging < 0)
+        return;
+
+    if (auto* prm = param (dragging))
+        prm->beginChangeGesture();
+
+    auto ir = imageRect();
+    const float capY = ir.getY() + lfDbToFrac (getDb (dragging)) * ir.getHeight();
+    const float halfCap = lfCapH * ir.getWidth() * 0.5f;
+    dragOffset = std::abs (e.position.y - capY) < halfCap ? capY - e.position.y : 0.0f;
+    mouseDrag (e);
+}
+
+void LimiterFaders::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragging < 0)
+        return;
+
+    auto ir = imageRect();
+    const float frac = (e.position.y + dragOffset - ir.getY()) / ir.getHeight();
+    setDb (dragging, lfFracToDb (frac));
+    repaint();
+}
+
+void LimiterFaders::mouseUp (const juce::MouseEvent&)
+{
+    if (dragging >= 0)
+        if (auto* prm = param (dragging))
+            prm->endChangeGesture();
+
+    dragging = -1;
+    repaint();
+}
+
+void LimiterFaders::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    const int i = faderAt (e.position);
+    if (i < 0)
+        return;
+
+    if (auto* prm = param (i))
+        prm->setValueNotifyingHost (prm->getDefaultValue());
+    repaint();
+}
+
+void LimiterFaders::mouseMove (const juce::MouseEvent& e)
+{
+    const int h = faderAt (e.position);
+    if (h != hover)
+    {
+        hover = h;
+        repaint();
+    }
+}
+
+void LimiterFaders::mouseExit (const juce::MouseEvent&)
+{
+    hover = -1;
+    repaint();
+}
+
+void LimiterFaders::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const int i = faderAt (e.position);
+    if (i < 0)
+        return;
+
+    auto* prm = param (i);
+    if (prm == nullptr)
+        return;
+
+    const auto rg = prm->getNormalisableRange();
+    const float d = w.deltaY * (w.isReversed ? -1.0f : 1.0f);
+    float step = d * 0.15f * (rg.end - rg.start);
+    if (e.mods.isShiftDown())
+        step *= 0.2f;
+
+    prm->beginChangeGesture();
+    setDb (i, getDb (i) + step);
+    prm->endChangeGesture();
+    repaint();
+}
+
+//==============================================================================
 void KnobControl::setup (juce::Component& parent, juce::AudioProcessorValueTreeState& apvts,
                          const juce::String& paramId, const juce::String& name,
                          juce::Slider::SliderStyle style)
@@ -1277,6 +1501,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     : AudioProcessorEditor (&p),
       proc (p),
       eqDisplay (p),
+      limFaders (p),
       inMeter ("Input"),
       outMeter ("Output"),
       scopeLeft (p, ScopeView::Left),
@@ -1286,6 +1511,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     setLookAndFeel (&laf);
 
     addAndMakeVisible (eqDisplay);
+    addAndMakeVisible (limFaders);
     addAndMakeVisible (inMeter);
     addAndMakeVisible (outMeter);
     addAndMakeVisible (scopeLeft);
@@ -1293,12 +1519,8 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     addAndMakeVisible (vectorView);
 
     auto& ap = proc.apvts;
-    const auto vert = juce::Slider::LinearVertical;
     const auto rot  = juce::Slider::RotaryHorizontalVerticalDrag;
 
-    limGain.setup (*this, ap, "lim_gain", "Gain", vert);
-    limThr.setup  (*this, ap, "lim_threshold", "Threshold", vert);
-    limCeil.setup (*this, ap, "lim_ceiling", "Ceiling", vert);
     limAtk.setup  (*this, ap, "lim_lookahead", "Lookahead", rot);
     limRel.setup  (*this, ap, "lim_release", "Release", rot);
     satPre.setup  (*this, ap, "sat_pregain", "Pre-Gain", rot);
@@ -1308,7 +1530,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     widthCtl.setup (*this, ap, "stereo_width", "Stereo Width", juce::Slider::LinearHorizontal);
     widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
 
-    for (auto* k : { &limGain, &limThr, &limCeil, &satPre, &satPost })
+    for (auto* k : { &satPre, &satPost })
     {
         k->slider.setTextValueSuffix (" dB");
         k->slider.setNumDecimalPlacesToDisplay (2);
@@ -1323,11 +1545,8 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
         k->slider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
         k->slider.valueFromTextFunction = [] (const juce::String& t) { return t.getDoubleValue() / 100.0; };
     }
-    for (auto* k : { &limGain, &limThr, &limCeil, &limAtk, &limRel, &satPre, &satPost, &satDrive, &satWet, &widthCtl })
+    for (auto* k : { &limAtk, &limRel, &satPre, &satPost, &satDrive, &satWet, &widthCtl })
         k->slider.updateText();
-
-    for (auto* k : { &limGain, &limThr, &limCeil })
-        k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 56, 18);
 
     auto setupToggle = [this] (juce::ToggleButton& b, const juce::String& text, bool led)
     {
@@ -1714,8 +1933,6 @@ void SatEqCompLAudioProcessorEditor::resized()
         const int tbH = juce::jmax (12, juce::roundToInt (18.0f * s));
         for (auto* k : { &limAtk, &limRel, &satPre, &satPost, &satDrive, &satWet })
             k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (36, juce::roundToInt (70.0f * s)), tbH);
-        for (auto* k : { &limGain, &limThr, &limCeil })
-            k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (34, juce::roundToInt (56.0f * s)), tbH);
         widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, juce::jmax (36, juce::roundToInt (60.0f * s)),
                                          juce::jmax (12, juce::roundToInt (20.0f * s)));
     }
@@ -1727,9 +1944,7 @@ void SatEqCompLAudioProcessorEditor::resized()
     outMeter.setBounds (R (921, 72, 76, 294));
 
     limBypassBtn.setBounds (R (37, 79, 24, 24));
-    limGain.setBoundsTop (R (28, 112, 56, 152), s);
-    limThr.setBoundsTop (R (86, 112, 56, 152), s);
-    limCeil.setBoundsTop (R (144, 112, 56, 152), s);
+    limFaders.setBounds (R (31, 108, 168, 160));
     limAtk.setBoundsTop (R (33, 268, 72, 98), s);
     limRel.setBoundsTop (R (125, 268, 72, 98), s);
     softClipBtn.setBounds (R (60, 372, 110, 28));
@@ -1822,6 +2037,7 @@ void SatEqCompLAudioProcessorEditor::timerCallback()
     trackUndo();
 
     eqDisplay.repaint();
+    limFaders.repaint();
     scopeLeft.repaint();
     scopeRight.repaint();
     vectorView.repaint();
