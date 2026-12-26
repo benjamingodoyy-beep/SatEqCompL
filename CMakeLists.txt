@@ -54,7 +54,7 @@ juce_add_binary_data(SatEqCompLAssets SOURCES
     Assets/slope_frame2.png
     Assets/slope_frame3.png
     Assets/slope_frame4.png
-    Assets/limiter_faders.png
+    Assets/fader_slot.png
     Assets/fader_cap.png)
 
 target_compile_definitions(SatEqCompL PUBLIC
