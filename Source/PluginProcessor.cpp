@@ -103,7 +103,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SatEqCompLAudioProcessor::cr
     layout.add (std::make_unique<FP> (juce::ParameterID { "sat_wet", 1 }, "Wet", NR (0.0f, 1.0f, 0.001f), 0.5f));
 
     layout.add (std::make_unique<BP> (juce::ParameterID { "lim_bypass", 1 }, "Limiter Bypass", false));
-    layout.add (std::make_unique<FP> (juce::ParameterID { "lim_gain", 1 }, "Limiter Gain", NR (-12.0f, 6.0f, 0.01f), 0.0f));
+    layout.add (std::make_unique<FP> (juce::ParameterID { "lim_gain", 1 }, "Limiter Gain", NR (-12.0f, 24.0f, 0.01f), 0.0f));
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_threshold", 1 }, "Threshold", NR (-30.0f, 0.0f, 0.01f), -1.0f));
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_ceiling", 1 }, "Ceiling", NR (-12.0f, 0.0f, 0.01f), -1.0f));
     layout.add (std::make_unique<FP> (juce::ParameterID { "lim_lookahead", 1 }, "Lookahead (ms)", NR (0.0f, 5.0f, 0.01f), 1.0f));
