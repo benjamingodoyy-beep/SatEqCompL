@@ -1072,8 +1072,135 @@ void LevelMeter::paint (juce::Graphics& g)
 }
 
 //==============================================================================
+void WidthLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
+                                         float pos, float startAngle, float endAngle, juce::Slider& s)
+{
+    static const juce::Image src = juce::ImageCache::getFromMemory (BinaryData::width_knob_png, BinaryData::width_knob_pngSize);
+    if (! src.isValid() || width < 4 || height < 4)
+    {
+        SatLookAndFeel::drawRotarySlider (g, x, y, width, height, pos, startAngle, endAngle, s);
+        return;
+    }
+
+    const float sc = juce::jmin ((float) width / (float) src.getWidth(), (float) height / (float) src.getHeight());
+    const int dw = juce::jmax (1, juce::roundToInt ((float) src.getWidth() * sc));
+    const int dh = juce::jmax (1, juce::roundToInt ((float) src.getHeight() * sc));
+
+    if (dw != cachedW || dh != cachedH || ! cachedKnob.isValid())
+    {
+        cachedKnob = src.rescaled (dw, dh, juce::Graphics::highResamplingQuality);
+        cachedW = dw;
+        cachedH = dh;
+    }
+
+    const int ox = x + (width - dw) / 2;
+    const int oy = y + (height - dh) / 2;
+    g.drawImageAt (cachedKnob, ox, oy);
+
+    const float cx = (float) ox + 401.5f * sc;
+    const float cy = (float) oy + 491.0f * sc;
+    const float R  = 400.5f * sc;
+    const float angle = startAngle + pos * (endAngle - startAngle);
+    const float dx = std::sin (angle);
+    const float dy = -std::cos (angle);
+
+    const juce::Point<float> p1 (cx + dx * R * 0.40f, cy + dy * R * 0.40f);
+    const juce::Point<float> p2 (cx + dx * R * 0.74f, cy + dy * R * 0.74f);
+    juce::Line<float> ln (p1, p2);
+
+    g.setColour (SatLookAndFeel::accent().withAlpha (0.35f));
+    g.drawLine (ln, juce::jmax (2.0f, R * 0.10f));
+    g.setColour (juce::Colour (0xffeaf6ff));
+    g.drawLine (ln, juce::jmax (1.5f, R * 0.045f));
+}
+
+void ScopeView::resized()
+{
+    if (mode != Vector || getWidth() < 4 || getHeight() < 4)
+        return;
+
+    auto fr = juce::ImageCache::getFromMemory (BinaryData::scope_frame_png, BinaryData::scope_frame_pngSize);
+    auto gr = juce::ImageCache::getFromMemory (BinaryData::scope_grid_png, BinaryData::scope_grid_pngSize);
+
+    frameImg = fr.isValid() ? fr.rescaled (getWidth(), getHeight(), juce::Graphics::highResamplingQuality) : juce::Image();
+
+    const int gs = juce::jmax (4, juce::roundToInt ((float) getHeight() * 0.86f));
+    gridImg = gr.isValid() ? gr.rescaled (gs, gs, juce::Graphics::highResamplingQuality) : juce::Image();
+}
+
+void ScopeView::paintVector (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat();
+    const float cx = b.getCentreX();
+    const float cy = b.getCentreY();
+
+    if (frameImg.isValid())
+        g.drawImageAt (frameImg, 0, 0);
+    else
+    {
+        g.setColour (plotColour);
+        g.fillRoundedRectangle (b, 8.0f);
+    }
+
+    if (gridImg.isValid())
+        g.drawImageAt (gridImg, juce::roundToInt (cx - (float) gridImg.getWidth() * 0.5f),
+                                juce::roundToInt (cy - (float) gridImg.getHeight() * 0.5f));
+
+    juce::Graphics::ScopedSaveState state (g);
+    g.reduceClipRegion (b.reduced (b.getWidth() * 0.045f, b.getHeight() * 0.05f).toNearestInt());
+
+    constexpr int N = SatEqCompLAudioProcessor::scopeSize;
+    constexpr int mask = N - 1;
+    constexpr int n = 384;
+    const int pos = proc.scopeWritePos.load();
+
+    const float A = 0.5f * (float) getHeight() * 0.86f * 0.843f;
+    const float k = 0.5f * A;
+    const float lw = juce::jlimit (0.8f, 1.8f, (float) getHeight() / 132.0f);
+
+    using Buf = std::array<std::atomic<float>, N>;
+    auto drawTrace = [&] (const Buf& bl, const Buf& br, juce::Colour c)
+    {
+        juce::Path path;
+        for (int i = 0; i < n; ++i)
+        {
+            const size_t idx = (size_t) ((pos - n + i) & mask);
+            const float l = bl[idx].load (std::memory_order_relaxed);
+            const float r = br[idx].load (std::memory_order_relaxed);
+            const float px = cx + (r - l) * k;
+            const float py = cy - (l + r) * k;
+            if (i == 0) path.startNewSubPath (px, py);
+            else        path.lineTo (px, py);
+        }
+        g.setColour (c.withAlpha (0.16f));
+        g.strokePath (path, juce::PathStrokeType (3.6f * lw, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (c.withAlpha (0.85f));
+        g.strokePath (path, juce::PathStrokeType (1.3f * lw, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+
+    const juce::Colour inCol  (0xffff9a3c);
+    const juce::Colour outCol (0xff49b4ff);
+    drawTrace (proc.scopeInL, proc.scopeInR, inCol);
+    drawTrace (proc.scopeL, proc.scopeR, outCol);
+
+    const float fs = juce::jlimit (8.0f, 14.0f, 9.5f * (float) getHeight() / 100.0f);
+    g.setFont (juce::FontOptions (fs, juce::Font::bold));
+    const float tx = b.getX() + b.getWidth() * 0.075f;
+    const float ty = b.getY() + b.getHeight() * 0.075f;
+    g.setColour (inCol);
+    g.drawText ("IN", juce::Rectangle<float> (tx, ty, fs * 2.4f, fs * 1.3f), juce::Justification::centredLeft);
+    g.setColour (outCol);
+    g.drawText ("OUT", juce::Rectangle<float> (tx + fs * 2.2f, ty, fs * 3.2f, fs * 1.3f), juce::Justification::centredLeft);
+}
+
 void ScopeView::paint (juce::Graphics& g)
 {
+    if (mode == Vector)
+    {
+        paintVector (g);
+        return;
+    }
+
     auto b = getLocalBounds().toFloat();
     g.setColour (plotColour);
     g.fillRoundedRectangle (b, 5.0f);
@@ -1359,8 +1486,13 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     satPost.setup (*this, ap, "sat_postgain", "Post-Gain", rot);
     satDrive.setup (*this, ap, "sat_drive", "Saturate", rot);
     satWet.setup  (*this, ap, "sat_wet", "Wet", rot);
-    widthCtl.setup (*this, ap, "stereo_width", "Stereo Width", juce::Slider::LinearHorizontal);
-    widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+    widthCtl.setup (*this, ap, "stereo_width", "Stereo Width", rot);
+    widthCtl.slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f,
+                                         juce::MathConstants<float>::pi * 2.75f, true);
+    widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    widthCtl.slider.setDoubleClickReturnValue (true, 1.0);
+    widthCtl.slider.setLookAndFeel (&widthLaf);
+    widthCtl.label.setVisible (false);
 
     for (auto* k : { &limGain, &limThr, &limCeil, &satPre, &satPost })
     {
@@ -1497,6 +1629,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
 SatEqCompLAudioProcessorEditor::~SatEqCompLAudioProcessorEditor()
 {
     stopTimer();
+    widthCtl.slider.setLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
 }
 
@@ -1763,6 +1896,7 @@ void SatEqCompLAudioProcessorEditor::resized()
     };
 
     laf.setUiScale (s);
+    widthLaf.setUiScale (s);
 
     {
         const int tbH = juce::jmax (12, juce::roundToInt (18.0f * s));
@@ -1770,7 +1904,7 @@ void SatEqCompLAudioProcessorEditor::resized()
             k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (36, juce::roundToInt (70.0f * s)), tbH);
         for (auto* k : { &limGain, &limThr, &limCeil })
             k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (34, juce::roundToInt (56.0f * s)), tbH);
-        widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, juce::jmax (36, juce::roundToInt (60.0f * s)),
+        widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (36, juce::roundToInt (60.0f * s)),
                                          juce::jmax (12, juce::roundToInt (20.0f * s)));
     }
 
@@ -1794,9 +1928,9 @@ void SatEqCompLAudioProcessorEditor::resized()
     satDrive.setBoundsTop (R (854, 415, 66, 92), s);
     satWet.setBoundsTop (R (920, 415, 66, 92), s);
 
-    vectorView.setBounds (R (344, 374, 337, 90));
-    widthCtl.label.setBounds (R (344, 472, 90, 28));
-    widthCtl.slider.setBounds (R (434, 472, 247, 28));
+    vectorView.setBounds (R (341, 373, 143, 132));
+    widthCtl.label.setBounds (R (490, 372, 196, 16));
+    widthCtl.slider.setBounds (R (490, 372, 196, 134));
 
     scopeLeft.setBounds (R (27, 426, 142, 84));
     scopeRight.setBounds (R (177, 426, 138, 84));
