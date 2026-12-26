@@ -45,6 +45,19 @@ private:
 };
 
 //==============================================================================
+class WidthLookAndFeel : public SatLookAndFeel
+{
+public:
+    void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height,
+                           float sliderPosProportional, float rotaryStartAngle,
+                           float rotaryEndAngle, juce::Slider&) override;
+
+private:
+    juce::Image cachedKnob;
+    int cachedW = 0, cachedH = 0;
+};
+
+//==============================================================================
 class IconButton : public juce::Button
 {
 public:
@@ -138,10 +151,14 @@ public:
     enum Mode { Left, Right, Vector };
     ScopeView (SatEqCompLAudioProcessor& p, Mode m) : proc (p), mode (m) {}
     void paint (juce::Graphics&) override;
+    void resized() override;
 
 private:
+    void paintVector (juce::Graphics&);
+
     SatEqCompLAudioProcessor& proc;
     Mode mode;
+    juce::Image frameImg, gridImg;
 };
 
 //==============================================================================
@@ -180,6 +197,7 @@ private:
     LevelMeter inMeter, outMeter;
     ScopeView scopeLeft, scopeRight, vectorView;
 
+    WidthLookAndFeel widthLaf;
     KnobControl limGain, limThr, limCeil, limAtk, limRel;
     KnobControl satPre, satPost, satDrive, satWet;
     KnobControl widthCtl;
