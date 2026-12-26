@@ -291,6 +291,8 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     {
         float l = left[i];
         float r = right[i];
+        const float inSampleL = l;
+        const float inSampleR = r;
 
         const float pre  = preS.getNextValue();
         const float drv  = drvS.getNextValue();
@@ -397,6 +399,8 @@ void SatEqCompLAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
         const size_t sp = (size_t) ((scopePos + i) & (scopeSize - 1));
         scopeL[sp].store (l, std::memory_order_relaxed);
         scopeR[sp].store (r, std::memory_order_relaxed);
+        scopeInL[sp].store (inSampleL, std::memory_order_relaxed);
+        scopeInR[sp].store (inSampleR, std::memory_order_relaxed);
     }
 
     scopeWritePos.store ((scopePos + numSamples) & (scopeSize - 1));
