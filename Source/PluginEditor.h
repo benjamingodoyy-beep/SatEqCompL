@@ -25,6 +25,8 @@ public:
                            float sliderPosProportional, float rotaryStartAngle,
                            float rotaryEndAngle, juce::Slider&) override;
 
+    int getSliderThumbRadius (juce::Slider&) override;
+
     void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height,
                            float sliderPos, float minSliderPos, float maxSliderPos,
                            const juce::Slider::SliderStyle, juce::Slider&) override;
@@ -117,36 +119,6 @@ private:
 };
 
 //==============================================================================
-class LimiterFaders : public juce::Component
-{
-public:
-    explicit LimiterFaders (SatEqCompLAudioProcessor& p);
-
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-
-private:
-    juce::Rectangle<float> imageRect() const;
-    juce::RangedAudioParameter* param (int i) const;
-    float getDb (int i) const;
-    void setDb (int i, float db);
-    int faderAt (juce::Point<float> p) const;
-
-    SatEqCompLAudioProcessor& proc;
-    int dragging = -1;
-    int hover = -1;
-    float dragOffset = 0.0f;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LimiterFaders)
-};
-
-//==============================================================================
 class LevelMeter : public juce::Component
 {
 public:
@@ -205,11 +177,10 @@ private:
     SatLookAndFeel laf;
 
     EqDisplay eqDisplay;
-    LimiterFaders limFaders;
     LevelMeter inMeter, outMeter;
     ScopeView scopeLeft, scopeRight, vectorView;
 
-    KnobControl limAtk, limRel;
+    KnobControl limGain, limThr, limCeil, limAtk, limRel;
     KnobControl satPre, satPost, satDrive, satWet;
     KnobControl widthCtl;
 
