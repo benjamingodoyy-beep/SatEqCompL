@@ -52,6 +52,7 @@ public:
 
     static constexpr int scopeSize = 2048;
     std::array<std::atomic<float>, scopeSize> scopeL {}, scopeR {};
+    std::array<std::atomic<float>, scopeSize> scopeInL {}, scopeInR {};
     std::atomic<int> scopeWritePos { 0 };
     std::atomic<float> inPeakL { 0.0f }, inPeakR { 0.0f }, outPeakL { 0.0f }, outPeakR { 0.0f };
     std::atomic<float> grMin { 1.0f };
