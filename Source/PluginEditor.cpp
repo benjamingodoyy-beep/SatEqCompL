@@ -1075,43 +1075,39 @@ void LevelMeter::paint (juce::Graphics& g)
 void WidthLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                                          float pos, float startAngle, float endAngle, juce::Slider& s)
 {
-    static const juce::Image src = juce::ImageCache::getFromMemory (BinaryData::width_knob_png, BinaryData::width_knob_pngSize);
-    if (! src.isValid() || width < 4 || height < 4)
+    static const juce::Image ringSrc = juce::ImageCache::getFromMemory (BinaryData::width_ring_png, BinaryData::width_ring_pngSize);
+    static const juce::Image knobSrc = juce::ImageCache::getFromMemory (BinaryData::width_knob_png, BinaryData::width_knob_pngSize);
+
+    if (! ringSrc.isValid() || ! knobSrc.isValid() || width < 4 || height < 4)
     {
         SatLookAndFeel::drawRotarySlider (g, x, y, width, height, pos, startAngle, endAngle, s);
         return;
     }
 
-    const float sc = juce::jmin ((float) width / (float) src.getWidth(), (float) height / (float) src.getHeight());
-    const int dw = juce::jmax (1, juce::roundToInt ((float) src.getWidth() * sc));
-    const int dh = juce::jmax (1, juce::roundToInt ((float) src.getHeight() * sc));
+    constexpr float srcSize = 1024.0f;
+    constexpr float cropX = 96.0f, cropY = 60.0f, cropW = 832.0f, cropH = 840.0f;
+    constexpr float knobCx = 511.5f, knobCy = 512.5f;
 
-    if (dw != cachedW || dh != cachedH || ! cachedKnob.isValid())
+    const float sc = juce::jmin ((float) width / cropW, (float) height / cropH);
+    const int dim = juce::jmax (1, juce::roundToInt (srcSize * sc));
+
+    if (dim != cachedDim || ! cachedRing.isValid() || ! cachedKnob.isValid())
     {
-        cachedKnob = src.rescaled (dw, dh, juce::Graphics::highResamplingQuality);
-        cachedW = dw;
-        cachedH = dh;
+        cachedRing = ringSrc.rescaled (dim, dim, juce::Graphics::highResamplingQuality);
+        cachedKnob = knobSrc.rescaled (dim, dim, juce::Graphics::highResamplingQuality);
+        cachedDim = dim;
     }
 
-    const int ox = x + (width - dw) / 2;
-    const int oy = y + (height - dh) / 2;
-    g.drawImageAt (cachedKnob, ox, oy);
+    const float k = (float) dim / srcSize;
+    const float ox = (float) x + ((float) width - cropW * k) * 0.5f - cropX * k;
+    const float oy = (float) y + ((float) height - cropH * k) * 0.5f - cropY * k;
 
-    const float cx = (float) ox + 401.5f * sc;
-    const float cy = (float) oy + 491.0f * sc;
-    const float R  = 400.5f * sc;
+    g.drawImageAt (cachedRing, juce::roundToInt (ox), juce::roundToInt (oy));
+
     const float angle = startAngle + pos * (endAngle - startAngle);
-    const float dx = std::sin (angle);
-    const float dy = -std::cos (angle);
-
-    const juce::Point<float> p1 (cx + dx * R * 0.40f, cy + dy * R * 0.40f);
-    const juce::Point<float> p2 (cx + dx * R * 0.74f, cy + dy * R * 0.74f);
-    juce::Line<float> ln (p1, p2);
-
-    g.setColour (SatLookAndFeel::accent().withAlpha (0.35f));
-    g.drawLine (ln, juce::jmax (2.0f, R * 0.10f));
-    g.setColour (juce::Colour (0xffeaf6ff));
-    g.drawLine (ln, juce::jmax (1.5f, R * 0.045f));
+    const auto tf = juce::AffineTransform::rotation (angle, knobCx * k, knobCy * k).translated (ox, oy);
+    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+    g.drawImageTransformed (cachedKnob, tf, false);
 }
 
 void ScopeView::resized()
