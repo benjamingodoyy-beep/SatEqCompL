@@ -58,6 +58,7 @@ juce_add_binary_data(SatEqCompLAssets SOURCES
     Assets/fader_cap.png
     Assets/scope_frame.png
     Assets/scope_grid.png
+    Assets/width_ring.png
     Assets/width_knob.png)
 
 target_compile_definitions(SatEqCompL PUBLIC
