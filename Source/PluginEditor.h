@@ -53,8 +53,8 @@ public:
                            float rotaryEndAngle, juce::Slider&) override;
 
 private:
-    juce::Image cachedKnob;
-    int cachedW = 0, cachedH = 0;
+    juce::Image cachedRing, cachedKnob;
+    int cachedDim = 0;
 };
 
 //==============================================================================
