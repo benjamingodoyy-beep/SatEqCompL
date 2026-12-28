@@ -217,6 +217,7 @@ private:
     KnobControl msDrive[3], msLevel[3], msMix, msTrim;
     ModeSelector msMode[3];
     juce::ToggleButton msSolo[3];
+    juce::TextButton msResetBtn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> aMsSolo[3];
     KnobControl widthCtl;
 
