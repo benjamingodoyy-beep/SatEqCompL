@@ -1888,31 +1888,6 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("Order:", R (196, 531, 76, 24), juce::Justification::centredRight);
     for (int i = 0; i < 3; ++i)
         g.drawText (">", R (288.0f + (float) i * 144.0f + 122.0f, 531, 22, 24), juce::Justification::centred);
-
-    {
-        g.setColour (juce::Colour (0xff1f2022));
-        g.setFont (juce::FontOptions (13.5f * s, juce::Font::bold));
-        g.drawText ("GR", R (862, 531, 22, 24), juce::Justification::centredLeft);
-
-        auto m = R (886, 539, 60, 10).toFloat();
-        g.setColour (juce::Colour (0xff3a3c3f));
-        g.fillRoundedRectangle (m, 3.0f * s);
-        const float amount = juce::jlimit (0.0f, 1.0f, -grDb / 24.0f);
-        if (amount > 0.001f)
-        {
-            juce::ColourGradient gg (juce::Colour (0xffffb35c), m.getX(), 0.0f,
-                                     juce::Colour (0xffe8702a), m.getRight(), 0.0f, false);
-            g.setGradientFill (gg);
-            g.fillRoundedRectangle (m.withWidth (m.getWidth() * amount), 3.0f * s);
-        }
-        g.setColour (juce::Colours::black.withAlpha (0.55f));
-        g.drawRoundedRectangle (m.reduced (0.5f), 3.0f * s, 1.0f);
-
-        g.setColour (juce::Colour (0xff1f2022));
-        g.setFont (juce::FontOptions (13.0f * s));
-        g.drawText (juce::String (juce::jlimit (0.0f, 99.9f, -grDb), 1) + " dB", R (950, 531, 44, 24),
-                    juce::Justification::centredRight);
-    }
 }
 
 void SatEqCompLAudioProcessorEditor::resized()
