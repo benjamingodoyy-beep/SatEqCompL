@@ -247,6 +247,7 @@ private:
 
     float inL = -100.0f, inR = -100.0f, outL = -100.0f, outR = -100.0f;
     float grDb = 0.0f;
+    juce::Image bottomBarImg;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SatEqCompLAudioProcessorEditor)
 };
