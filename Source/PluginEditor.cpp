@@ -1483,8 +1483,8 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     satDrive.setup (*this, ap, "sat_drive", "Saturate", rot);
     satWet.setup  (*this, ap, "sat_wet", "Wet", rot);
     widthCtl.setup (*this, ap, "stereo_width", "Stereo Width", rot);
-    widthCtl.slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f,
-                                         juce::MathConstants<float>::pi * 2.75f, true);
+    widthCtl.slider.setRotaryParameters (juce::MathConstants<float>::pi * (7.0f / 6.0f),
+                                         juce::MathConstants<float>::pi * (17.0f / 6.0f), true);
     widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
     widthCtl.slider.setDoubleClickReturnValue (true, 1.0);
     widthCtl.slider.setLookAndFeel (&widthLaf);
