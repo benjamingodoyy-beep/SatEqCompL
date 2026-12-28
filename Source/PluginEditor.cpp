@@ -1329,7 +1329,7 @@ void BandSlopeSelector::paint (juce::Graphics& g)
                  p.cubicTo (xm - (x1 - x0) * 0.12f, yb, xm - (x1 - x0) * 0.22f, yt, xm, yt);
                  p.cubicTo (xm + (x1 - x0) * 0.22f, yt, xm + (x1 - x0) * 0.12f, yb, x1, yb); break;
     }
-    g.setColour (juce::Colour (0xff1f2022));
+    g.setColour (juce::Colour (0xfff4f6f8));
     g.strokePath (p, juce::PathStrokeType (juce::jmax (1.6f, btn.getWidth() * 0.085f),
                                            juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
@@ -1421,6 +1421,59 @@ void BandSlopeSelector::mouseDown (const juce::MouseEvent& e)
 }
 
 //==============================================================================
+void ModeSelector::init (juce::AudioProcessorValueTreeState& apvts, const juce::String& paramId,
+                         const juce::String& first, const juce::String& secondName)
+{
+    a = first;
+    b = secondName;
+
+    if (auto* param = apvts.getParameter (paramId))
+    {
+        attachment = std::make_unique<juce::ParameterAttachment> (*param, [this] (float v)
+        {
+            second = v > 0.5f;
+            repaint();
+        });
+        attachment->sendInitialUpdate();
+    }
+}
+
+void ModeSelector::mouseDown (const juce::MouseEvent&)
+{
+    if (attachment != nullptr)
+        attachment->setValueAsCompleteGesture (second ? 0.0f : 1.0f);
+}
+
+void ModeSelector::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    juce::ColourGradient bg (juce::Colour (0xff34343a), r.getX(), r.getY(),
+                             juce::Colour (0xff1a1a1e), r.getX(), r.getBottom(), false);
+    g.setGradientFill (bg);
+    g.fillRoundedRectangle (r, 5.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
+    g.drawRoundedRectangle (r.reduced (1.0f), 4.0f, 1.0f);
+    g.setColour (borderColour);
+    g.drawRoundedRectangle (r, 5.0f, 1.0f);
+
+    const float fs = juce::jlimit (8.0f, 16.0f, (float) getHeight() * 0.58f);
+    g.setFont (juce::FontOptions (fs, juce::Font::bold));
+
+    const float sepW = fs * 0.9f;
+    const float half = (r.getWidth() - sepW) * 0.5f;
+    auto left  = juce::Rectangle<float> (r.getX(), r.getY(), half, r.getHeight());
+    auto right = juce::Rectangle<float> (r.getX() + half + sepW, r.getY(), half, r.getHeight());
+    auto mid   = juce::Rectangle<float> (r.getX() + half, r.getY(), sepW, r.getHeight());
+
+    const juce::Colour hot (0xffffb067), cold (0xff8e9096);
+    g.setColour (second ? cold : hot);
+    g.drawText (a, left, juce::Justification::centredRight);
+    g.setColour (cold);
+    g.drawText ("/", mid, juce::Justification::centred);
+    g.setColour (second ? hot : cold);
+    g.drawText (b, right, juce::Justification::centredLeft);
+}
+
 void KnobControl::setup (juce::Component& parent, juce::AudioProcessorValueTreeState& apvts,
                          const juce::String& paramId, const juce::String& name,
                          juce::Slider::SliderStyle style)
@@ -1456,8 +1509,6 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
       eqDisplay (p),
       inMeter ("Input"),
       outMeter ("Output"),
-      scopeLeft (p, ScopeView::Left),
-      scopeRight (p, ScopeView::Right),
       vectorView (p, ScopeView::Vector)
 {
     setLookAndFeel (&laf);
@@ -1465,8 +1516,6 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     addAndMakeVisible (eqDisplay);
     addAndMakeVisible (inMeter);
     addAndMakeVisible (outMeter);
-    addAndMakeVisible (scopeLeft);
-    addAndMakeVisible (scopeRight);
     addAndMakeVisible (vectorView);
 
     auto& ap = proc.apvts;
@@ -1478,10 +1527,30 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     limCeil.setup (*this, ap, "lim_ceiling", "Ceiling", vert);
     limAtk.setup  (*this, ap, "lim_lookahead", "Lookahead", rot);
     limRel.setup  (*this, ap, "lim_release", "Release", rot);
-    satPre.setup  (*this, ap, "sat_pregain", "Pre-Gain", rot);
-    satPost.setup (*this, ap, "sat_postgain", "Post-Gain", rot);
-    satDrive.setup (*this, ap, "sat_drive", "Saturate", rot);
-    satWet.setup  (*this, ap, "sat_wet", "Wet", rot);
+    {
+        static const char* bandId[3] = { "low", "mid", "high" };
+        static const char* modeA[3]  = { "Tape", "Tube", "Clip" };
+        static const char* modeB[3]  = { "Tube", "Sat", "Tape" };
+
+        for (int b = 0; b < 3; ++b)
+        {
+            const juce::String id = juce::String ("ms_") + bandId[b] + "_";
+            msDrive[b].setup (*this, ap, id + "drive", "Drive", rot);
+            msLevel[b].setup (*this, ap, id + "level", "Level", rot);
+            msMode[b].init (ap, id + "mode", modeA[b], modeB[b]);
+            addAndMakeVisible (msMode[b]);
+            msSolo[b].setButtonText ("Solo");
+            addAndMakeVisible (msSolo[b]);
+            aMsSolo[b] = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (ap, id + "solo", msSolo[b]);
+        }
+
+        msMix.setup  (*this, ap, "ms_mix", "Master Mix", rot);
+        msTrim.setup (*this, ap, "ms_trim", "Trim", rot);
+        msMix.slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        msTrim.slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        msMix.slider.setPopupDisplayEnabled (true, true, this);
+        msTrim.slider.setPopupDisplayEnabled (true, true, this);
+    }
     widthCtl.setup (*this, ap, "stereo_width", "Stereo Width", rot);
     widthCtl.slider.setRotaryParameters (juce::MathConstants<float>::pi * (7.0f / 6.0f),
                                          juce::MathConstants<float>::pi * (17.0f / 6.0f), true);
@@ -1490,7 +1559,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     widthCtl.slider.setLookAndFeel (&widthLaf);
     widthCtl.label.setVisible (false);
 
-    for (auto* k : { &limGain, &limThr, &limCeil, &satPre, &satPost })
+    for (auto* k : { &limGain, &limThr, &limCeil, &msDrive[0], &msDrive[1], &msDrive[2], &msTrim })
     {
         k->slider.setTextValueSuffix (" dB");
         k->slider.setNumDecimalPlacesToDisplay (2);
@@ -1500,12 +1569,13 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
         k->slider.setTextValueSuffix (" ms");
         k->slider.setNumDecimalPlacesToDisplay (k == &limAtk ? 2 : 1);
     }
-    for (auto* k : { &satDrive, &satWet, &widthCtl })
+    for (auto* k : { &msLevel[0], &msLevel[1], &msLevel[2], &msMix, &widthCtl })
     {
         k->slider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
         k->slider.valueFromTextFunction = [] (const juce::String& t) { return t.getDoubleValue() / 100.0; };
     }
-    for (auto* k : { &limGain, &limThr, &limCeil, &limAtk, &limRel, &satPre, &satPost, &satDrive, &satWet, &widthCtl })
+    for (auto* k : { &limGain, &limThr, &limCeil, &limAtk, &limRel, &msDrive[0], &msDrive[1], &msDrive[2],
+                     &msLevel[0], &msLevel[1], &msLevel[2], &msMix, &msTrim, &widthCtl })
         k->slider.updateText();
 
     for (auto* k : { &limGain, &limThr, &limCeil })
@@ -1540,7 +1610,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     {
         const juce::StringArray types { "BELL", "LOW SHELF", "HIGH SHELF", "NOTCH", "HIGH PASS", "LOW PASS" };
         const juce::StringArray slopes { "0", "12", "24", "36", "48" };
-        const juce::StringArray mods { "EQ", "Saturator", "Limiter", "Width" };
+        const juce::StringArray mods { "EQ", "Multiband Sat", "Limiter", "Width" };
         using CA = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
         for (int b = 0; b < 4; ++b)
@@ -1857,10 +1927,35 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
 
 
 
-    drawPanel (g, R (27, 72, 175, 338), "LIMITER", true);
-    drawPanel (g, R (715, 378, 282, 132), "SATURATOR", true);
+    drawPanel (g, R (27, 72, 175, 438), "LIMITER", true);
+    drawPanel (g, R (532, 332, 465, 178), "MULTIBAND SATURATOR", true);
 
-    auto vp = R (334, 332, 357, 178);
+    {
+        const juce::Colour gold (0xffe3b25c);
+        static const char* titles[3] = { "LOW", "MID", "HIGH" };
+        static const char* xo[3]     = { "Crossover: 150 Hz", "Crossover: 2.5 kHz", "" };
+
+        for (int i = 0; i < 3; ++i)
+        {
+            const float left = 536.0f + (float) i * 125.0f;
+            g.setColour (gold);
+            g.setFont (juce::FontOptions (14.0f * s, juce::Font::bold));
+            g.drawText (titles[i], R (left, 372, 124, 16), juce::Justification::centred);
+            g.setColour (dimColour);
+            g.setFont (juce::FontOptions (10.5f * s));
+            g.drawText (xo[i], R (left, 388, 124, 14), juce::Justification::centred);
+
+            g.setColour (borderColour);
+            g.drawVerticalLine (juce::roundToInt ((left + 124.0f) * s), 374.0f * s, 506.0f * s);
+        }
+
+        g.setColour (dimColour);
+        g.setFont (juce::FontOptions (10.5f * s));
+        g.drawText ("Wet", R (916, 428, 36, 12), juce::Justification::centredLeft);
+        g.drawText ("Dry", R (956, 428, 36, 12), juce::Justification::centredRight);
+    }
+
+    auto vp = R (224, 332, 300, 178);
     drawPanel (g, vp, "VECTORSCOPE / WIDTH", true);
 
     auto bar = R (27, 526, 970, 34).toFloat();
@@ -1887,7 +1982,7 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (14.5f * s));
     g.drawText ("Order:", R (196, 531, 76, 24), juce::Justification::centredRight);
     for (int i = 0; i < 3; ++i)
-        g.drawText (">", R (288.0f + (float) i * 144.0f + 122.0f, 531, 22, 24), juce::Justification::centred);
+        g.drawText (">", R (288.0f + (float) i * 156.0f + 134.0f, 531, 22, 24), juce::Justification::centred);
 }
 
 void SatEqCompLAudioProcessorEditor::resized()
@@ -1912,8 +2007,13 @@ void SatEqCompLAudioProcessorEditor::resized()
 
     {
         const int tbH = juce::jmax (12, juce::roundToInt (18.0f * s));
-        for (auto* k : { &limAtk, &limRel, &satPre, &satPost, &satDrive, &satWet })
+        for (auto* k : { &limAtk, &limRel })
             k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (36, juce::roundToInt (70.0f * s)), tbH);
+        for (int b = 0; b < 3; ++b)
+        {
+            msDrive[b].slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (34, juce::roundToInt (58.0f * s)), juce::jmax (11, juce::roundToInt (16.0f * s)));
+            msLevel[b].slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (34, juce::roundToInt (58.0f * s)), juce::jmax (11, juce::roundToInt (16.0f * s)));
+        }
         for (auto* k : { &limGain, &limThr, &limCeil })
             k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (34, juce::roundToInt (56.0f * s)), tbH);
         widthCtl.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (36, juce::roundToInt (60.0f * s)),
@@ -1923,40 +2023,43 @@ void SatEqCompLAudioProcessorEditor::resized()
     eqDisplay.setBounds (R (224, 72, 577, 242));
     eqBypassBtn.setBounds (R (230, 75, 24, 24));
 
-    inMeter.setBounds (R (823, 72, 75, 294));
-    outMeter.setBounds (R (921, 72, 76, 294));
+    inMeter.setBounds (R (823, 72, 75, 240));
+    outMeter.setBounds (R (921, 72, 76, 240));
 
     limBypassBtn.setBounds (R (37, 79, 24, 24));
-    limGain.setBoundsTop (R (28, 112, 56, 152), s);
-    limThr.setBoundsTop (R (86, 112, 56, 152), s);
-    limCeil.setBoundsTop (R (144, 112, 56, 152), s);
-    limAtk.setBoundsTop (R (33, 268, 72, 98), s);
-    limRel.setBoundsTop (R (125, 268, 72, 98), s);
-    softClipBtn.setBounds (R (60, 372, 110, 28));
+    limGain.setBoundsTop (R (28, 112, 56, 232), s);
+    limThr.setBoundsTop (R (86, 112, 56, 232), s);
+    limCeil.setBoundsTop (R (144, 112, 56, 232), s);
+    limAtk.setBoundsTop (R (33, 352, 72, 98), s);
+    limRel.setBoundsTop (R (125, 352, 72, 98), s);
+    softClipBtn.setBounds (R (60, 466, 110, 28));
 
-    satBypassBtn.setBounds (R (725, 384, 24, 24));
-    satPre.setBoundsTop (R (722, 415, 66, 92), s);
-    satPost.setBoundsTop (R (788, 415, 66, 92), s);
-    satDrive.setBoundsTop (R (854, 415, 66, 92), s);
-    satWet.setBoundsTop (R (920, 415, 66, 92), s);
+    satBypassBtn.setBounds (R (542, 339, 24, 24));
+    for (int b = 0; b < 3; ++b)
+    {
+        const float left = 536.0f + (float) b * 125.0f;
+        msDrive[b].setBoundsTop (R (left + 2.0f, 404, 60, 80), s);
+        msLevel[b].setBoundsTop (R (left + 64.0f, 404, 60, 80), s);
+        msSolo[b].setBounds (R (left + 4.0f, 486, 52, 20));
+        msMode[b].setBounds (R (left + 60.0f, 486, 62, 20));
+    }
+    msMix.setBoundsTop (R (918, 372, 74, 56), s);
+    msTrim.setBoundsTop (R (918, 446, 74, 60), s);
 
-    vectorView.setBounds (R (341, 373, 143, 132));
-    widthCtl.label.setBounds (R (490, 372, 196, 16));
-    widthCtl.slider.setBounds (R (490, 372, 196, 134));
-
-    scopeLeft.setBounds (R (27, 426, 142, 84));
-    scopeRight.setBounds (R (177, 426, 138, 84));
+    vectorView.setBounds (R (231, 375, 132, 122));
+    widthCtl.label.setBounds (R (368, 372, 152, 16));
+    widthCtl.slider.setBounds (R (368, 372, 152, 134));
 
     bypassAllBtn.setBounds (R (40, 531, 140, 24));
-    widthBypassBtn.setBounds (R (344, 339, 24, 24));
+    widthBypassBtn.setBounds (R (234, 339, 24, 24));
 
     for (int b = 0; b < 4; ++b)
     {
         const float gx = 224.0f + 6.0f + (float) b * ((577.0f - 12.0f) / 4.0f);
         typeCombo[b].setBounds (R (gx + 26.0f, 72.0f + 37.0f, 84, 22));
         bandSel[b]->setBounds (R (gx + 113.0f, 72.0f + 43.0f, 24, 40));
-        slotLed[b].setBounds (R (288.0f + (float) b * 144.0f, 531, 24, 24));
-        slotCombo[b].setBounds (R (288.0f + (float) b * 144.0f + 30.0f, 531, 92, 24));
+        slotLed[b].setBounds (R (288.0f + (float) b * 156.0f, 531, 24, 24));
+        slotCombo[b].setBounds (R (288.0f + (float) b * 156.0f + 30.0f, 531, 104, 24));
     }
 
     prevBtn.setBounds (R (338, 20, 28, 30));
@@ -2022,8 +2125,6 @@ void SatEqCompLAudioProcessorEditor::timerCallback()
     trackUndo();
 
     eqDisplay.repaint();
-    scopeLeft.repaint();
-    scopeRight.repaint();
     vectorView.repaint();
     repaint (0, getHeight() - juce::roundToInt (50.0f * (float) getWidth() / 1024.0f), getWidth(),
              juce::roundToInt (50.0f * (float) getWidth() / 1024.0f));
