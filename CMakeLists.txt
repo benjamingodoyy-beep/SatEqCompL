@@ -59,7 +59,8 @@ juce_add_binary_data(SatEqCompLAssets SOURCES
     Assets/scope_frame.png
     Assets/scope_grid.png
     Assets/width_ring.png
-    Assets/width_knob.png)
+    Assets/width_knob.png
+    Assets/bottom_bar.png)
 
 target_compile_definitions(SatEqCompL PUBLIC
     JUCE_WEB_BROWSER=0
