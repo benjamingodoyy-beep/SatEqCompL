@@ -162,6 +162,21 @@ private:
 };
 
 //==============================================================================
+class ModeSelector : public juce::Component
+{
+public:
+    void init (juce::AudioProcessorValueTreeState& apvts, const juce::String& paramId,
+               const juce::String& first, const juce::String& second);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    juce::String a, b;
+    bool second = false;
+    std::unique_ptr<juce::ParameterAttachment> attachment;
+};
+
+//==============================================================================
 struct KnobControl
 {
     juce::Slider slider;
@@ -195,11 +210,14 @@ private:
 
     EqDisplay eqDisplay;
     LevelMeter inMeter, outMeter;
-    ScopeView scopeLeft, scopeRight, vectorView;
+    ScopeView vectorView;
 
     WidthLookAndFeel widthLaf;
     KnobControl limGain, limThr, limCeil, limAtk, limRel;
-    KnobControl satPre, satPost, satDrive, satWet;
+    KnobControl msDrive[3], msLevel[3], msMix, msTrim;
+    ModeSelector msMode[3];
+    juce::ToggleButton msSolo[3];
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> aMsSolo[3];
     KnobControl widthCtl;
 
     juce::ToggleButton eqBypassBtn, satBypassBtn, limBypassBtn, softClipBtn, bypassAllBtn;
