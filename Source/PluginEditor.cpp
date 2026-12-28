@@ -434,7 +434,7 @@ void SatLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
             g.drawEllipse (led, 1.0f);
         }
 
-        g.setColour (textColour);
+        g.setColour (button.getProperties().getWithDefault ("onLight", false) ? juce::Colour (0xff1f2022) : textColour);
         g.setFont (juce::FontOptions (14.0f * uiScale));
         g.drawFittedText (button.getButtonText(), b.withTrimmedLeft (d + 12.0f * uiScale).toNearestInt(),
                           juce::Justification::centredLeft, 1, 0.7f);
@@ -1329,7 +1329,7 @@ void BandSlopeSelector::paint (juce::Graphics& g)
                  p.cubicTo (xm - (x1 - x0) * 0.12f, yb, xm - (x1 - x0) * 0.22f, yt, xm, yt);
                  p.cubicTo (xm + (x1 - x0) * 0.22f, yt, xm + (x1 - x0) * 0.12f, yb, x1, yb); break;
     }
-    g.setColour (juce::Colour (0xfff0f0f2));
+    g.setColour (juce::Colour (0xff1f2022));
     g.strokePath (p, juce::PathStrokeType (juce::jmax (1.6f, btn.getWidth() * 0.085f),
                                            juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
@@ -1524,6 +1524,7 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     setupToggle (limBypassBtn, "", true);
     setupToggle (softClipBtn, "SOFT CLIP", false);
     setupToggle (bypassAllBtn, "Bypass", true);
+    bypassAllBtn.getProperties().set ("onLight", true);
     setupToggle (widthBypassBtn, "", true);
 
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
@@ -1863,9 +1864,16 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     drawPanel (g, vp, "VECTORSCOPE / WIDTH", true);
 
     auto bar = R (27, 526, 970, 34).toFloat();
-    paintPanelBackground (g, bar);
-    g.setColour (borderColour);
-    g.drawRoundedRectangle (bar.reduced (0.5f), 8.0f, 1.5f);
+    if (bottomBarImg.isValid())
+    {
+        g.drawImageAt (bottomBarImg, juce::roundToInt (bar.getX()), juce::roundToInt (bar.getY()));
+    }
+    else
+    {
+        paintPanelBackground (g, bar);
+        g.setColour (borderColour);
+        g.drawRoundedRectangle (bar.reduced (0.5f), 8.0f, 1.5f);
+    }
 
 
     {
@@ -1875,11 +1883,36 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawVerticalLine (juce::roundToInt (816.0f * s), 22.0f * s, 48.0f * s);
     }
 
-    g.setColour (textColour);
+    g.setColour (juce::Colour (0xff1f2022));
     g.setFont (juce::FontOptions (14.5f * s));
     g.drawText ("Order:", R (196, 531, 76, 24), juce::Justification::centredRight);
     for (int i = 0; i < 3; ++i)
-        g.drawText (">", R (288.0f + (float) i * 176.0f + 130.0f, 531, 46, 24), juce::Justification::centred);
+        g.drawText (">", R (288.0f + (float) i * 144.0f + 122.0f, 531, 22, 24), juce::Justification::centred);
+
+    {
+        g.setColour (juce::Colour (0xff1f2022));
+        g.setFont (juce::FontOptions (13.5f * s, juce::Font::bold));
+        g.drawText ("GR", R (862, 531, 22, 24), juce::Justification::centredLeft);
+
+        auto m = R (886, 539, 60, 10).toFloat();
+        g.setColour (juce::Colour (0xff3a3c3f));
+        g.fillRoundedRectangle (m, 3.0f * s);
+        const float amount = juce::jlimit (0.0f, 1.0f, -grDb / 24.0f);
+        if (amount > 0.001f)
+        {
+            juce::ColourGradient gg (juce::Colour (0xffffb35c), m.getX(), 0.0f,
+                                     juce::Colour (0xffe8702a), m.getRight(), 0.0f, false);
+            g.setGradientFill (gg);
+            g.fillRoundedRectangle (m.withWidth (m.getWidth() * amount), 3.0f * s);
+        }
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.drawRoundedRectangle (m.reduced (0.5f), 3.0f * s, 1.0f);
+
+        g.setColour (juce::Colour (0xff1f2022));
+        g.setFont (juce::FontOptions (13.0f * s));
+        g.drawText (juce::String (juce::jlimit (0.0f, 99.9f, -grDb), 1) + " dB", R (950, 531, 44, 24),
+                    juce::Justification::centredRight);
+    }
 }
 
 void SatEqCompLAudioProcessorEditor::resized()
@@ -1893,6 +1926,14 @@ void SatEqCompLAudioProcessorEditor::resized()
 
     laf.setUiScale (s);
     widthLaf.setUiScale (s);
+
+    {
+        auto barImg = juce::ImageCache::getFromMemory (BinaryData::bottom_bar_png, BinaryData::bottom_bar_pngSize);
+        const auto br = R (27, 526, 970, 34);
+        bottomBarImg = (barImg.isValid() && br.getWidth() > 4 && br.getHeight() > 4)
+                           ? barImg.rescaled (br.getWidth(), br.getHeight(), juce::Graphics::highResamplingQuality)
+                           : juce::Image();
+    }
 
     {
         const int tbH = juce::jmax (12, juce::roundToInt (18.0f * s));
@@ -1939,8 +1980,8 @@ void SatEqCompLAudioProcessorEditor::resized()
         const float gx = 224.0f + 6.0f + (float) b * ((577.0f - 12.0f) / 4.0f);
         typeCombo[b].setBounds (R (gx + 26.0f, 72.0f + 37.0f, 84, 22));
         bandSel[b]->setBounds (R (gx + 113.0f, 72.0f + 43.0f, 24, 40));
-        slotLed[b].setBounds (R (288.0f + (float) b * 176.0f, 531, 24, 24));
-        slotCombo[b].setBounds (R (288.0f + (float) b * 176.0f + 30.0f, 531, 100, 24));
+        slotLed[b].setBounds (R (288.0f + (float) b * 144.0f, 531, 24, 24));
+        slotCombo[b].setBounds (R (288.0f + (float) b * 144.0f + 30.0f, 531, 92, 24));
     }
 
     prevBtn.setBounds (R (338, 20, 28, 30));
