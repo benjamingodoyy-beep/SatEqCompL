@@ -101,5 +101,14 @@ private:
     std::atomic<float>* width = nullptr;
     std::atomic<float>* widthBypass = nullptr;
 
+    juce::dsp::LinkwitzRileyFilter<float> xoLow, xoHigh, xoComp;
+    juce::SmoothedValue<float> msDriveS[3], msLevelS[3], msMixS, msTrimS;
+    std::atomic<float>* msDrive[3] {};
+    std::atomic<float>* msLevel[3] {};
+    std::atomic<float>* msSolo[3] {};
+    std::atomic<float>* msMode[3] {};
+    std::atomic<float>* msMix = nullptr;
+    std::atomic<float>* msTrim = nullptr;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SatEqCompLAudioProcessor)
 };
