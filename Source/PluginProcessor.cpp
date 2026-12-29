@@ -29,8 +29,8 @@ namespace
         }
     }
 
-    // modo falso / verdadero para LOW, MID, HIGH
-    const int msCurves[3][2] = { { 0, 1 }, { 1, 2 }, { 3, 0 } };
+    // modo falso / verdadero para LOW (Tape/Tube), MID (Tube/Sat), HIGH (Tape/Sat)
+    const int msCurves[3][2] = { { 0, 1 }, { 1, 2 }, { 0, 2 } };
 
     void raisePeak (std::atomic<float>& a, float v)
     {
