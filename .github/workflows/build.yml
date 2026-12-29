@@ -49,11 +49,14 @@ jobs:
         shell: pwsh
         run: |
           $ws = $env:GITHUB_WORKSPACE
+          foreach ($f in "installer_wizard.bmp","installer_small.bmp","SatEqCompL.ico") {
+            if (-not (Test-Path "$ws\Assets\$f")) { throw "Falta Assets\$f en el repositorio" }
+          }
           $iss = @"
           [Setup]
           AppId={{7C3E5B1A-4D2F-4E8A-9B6C-2F1D8A5E3C90}
           AppName=SatEqCompL
-          AppVersion=1.0.0
+          AppVersion=2.0.0
           AppPublisher=DMIND
           DefaultDirName={commoncf64}\VST3
           DisableDirPage=yes
@@ -65,6 +68,9 @@ jobs:
           OutputBaseFilename=SatEqCompL-Setup
           Compression=lzma2
           SolidCompression=yes
+          SetupIconFile=$ws\Assets\SatEqCompL.ico
+          WizardImageFile=$ws\Assets\installer_wizard.bmp
+          WizardSmallImageFile=$ws\Assets\installer_small.bmp
 
           [Files]
           Source: "$ws\stage\SatEqCompL.vst3\*"; DestDir: "{commoncf64}\VST3\SatEqCompL.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
