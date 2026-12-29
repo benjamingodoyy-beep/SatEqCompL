@@ -1927,6 +1927,7 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     auto putImage = [&g] (const void* data, int size, float x, float y, float w, float h)
     {
         auto img = juce::ImageCache::getFromMemory (data, size);
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
         g.drawImage (img, juce::roundToInt (x), juce::roundToInt (y), juce::roundToInt (w), juce::roundToInt (h),
                      0, 0, img.getWidth(), img.getHeight());
     };
@@ -1941,9 +1942,11 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
     }
     putImage (BinaryData::header_logo_png, BinaryData::header_logo_pngSize, 24.0f * k, 0.0f, 406.0f * k, hh);
     {
-        const float dw = 84.0f * k, dh = dw * 0.5646f;
+        const auto logoImg = juce::ImageCache::getFromMemory (BinaryData::header_diamond_png, BinaryData::header_diamond_pngSize);
+        const float aspect = logoImg.isValid() ? (float) logoImg.getHeight() / (float) logoImg.getWidth() : 0.5646f;
+        const float dw = 138.0f * k, dh = dw * aspect;
         putImage (BinaryData::header_diamond_png, BinaryData::header_diamond_pngSize,
-                  1262.5f * k - dw * 0.5f, 43.0f * k - dh * 0.5f, dw, dh);
+                  1245.0f * k - dw * 0.5f, 44.0f * k - dh * 0.5f, dw, dh);
     }
     putImage (BinaryData::wood_left_png, BinaryData::wood_left_pngSize, 0.0f, 0.0f, 24.0f * k, (float) getHeight());
     putImage (BinaryData::wood_right_png, BinaryData::wood_right_pngSize, 1320.0f * k, 0.0f, 24.0f * k, (float) getHeight());
