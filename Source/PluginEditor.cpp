@@ -1548,6 +1548,29 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
         msTrim.setup (*this, ap, "ms_trim", "Trim", rot);
         msMix.slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         msTrim.slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        msResetBtn.setButtonText ("Reset");
+        msResetBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0x00000000));
+        msResetBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0x00000000));
+        msResetBtn.setColour (juce::TextButton::textColourOffId, juce::Colour (0xff8e9096));
+        msResetBtn.setColour (juce::TextButton::textColourOnId, juce::Colour (0xffe3b25c));
+        msResetBtn.onClick = [this]
+        {
+            static const char* bandId[3] = { "low", "mid", "high" };
+            static const char* suffix[4] = { "drive", "level", "solo", "mode" };
+            juce::StringArray ids { "ms_mix", "ms_trim" };
+            for (auto* bn : bandId)
+                for (auto* sf : suffix)
+                    ids.add (juce::String ("ms_") + bn + "_" + sf);
+
+            for (auto& id : ids)
+                if (auto* prm = proc.apvts.getParameter (id))
+                {
+                    prm->beginChangeGesture();
+                    prm->setValueNotifyingHost (prm->getDefaultValue());
+                    prm->endChangeGesture();
+                }
+        };
+        addAndMakeVisible (msResetBtn);
         msMix.slider.setPopupDisplayEnabled (true, true, this);
         msTrim.slider.setPopupDisplayEnabled (true, true, this);
     }
@@ -2035,6 +2058,7 @@ void SatEqCompLAudioProcessorEditor::resized()
     softClipBtn.setBounds (R (60, 466, 110, 28));
 
     satBypassBtn.setBounds (R (542, 339, 24, 24));
+    msResetBtn.setBounds (R (800, 341, 46, 20));
     for (int b = 0; b < 3; ++b)
     {
         const float left = 536.0f + (float) b * 125.0f;
