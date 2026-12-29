@@ -1539,8 +1539,8 @@ SatEqCompLAudioProcessorEditor::SatEqCompLAudioProcessorEditor (SatEqCompLAudioP
     limRel.setup  (*this, ap, "lim_release", "Release", rot);
     {
         static const char* bandId[3] = { "low", "mid", "high" };
-        static const char* modeA[3]  = { "Tape", "Tube", "Clip" };
-        static const char* modeB[3]  = { "Tube", "Sat", "Tape" };
+        static const char* modeA[3]  = { "Tape", "Tube", "Tape" };
+        static const char* modeB[3]  = { "Tube", "Sat", "Sat" };
 
         for (int b = 0; b < 3; ++b)
         {
@@ -2008,10 +2008,10 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
 
 
     {
-        paintPanelBackground (g, R (330, 14, 580, 42).toFloat());
+        paintPanelBackground (g, R (306, 14, 580, 42).toFloat());
         g.setColour (borderColour);
-        g.drawVerticalLine (juce::roundToInt (668.0f * s), 22.0f * s, 48.0f * s);
-        g.drawVerticalLine (juce::roundToInt (816.0f * s), 22.0f * s, 48.0f * s);
+        g.drawVerticalLine (juce::roundToInt (644.0f * s), 22.0f * s, 48.0f * s);
+        g.drawVerticalLine (juce::roundToInt (792.0f * s), 22.0f * s, 48.0f * s);
     }
 
     g.setColour (juce::Colour (0xff1f2022));
@@ -2099,15 +2099,15 @@ void SatEqCompLAudioProcessorEditor::resized()
         slotCombo[b].setBounds (R (288.0f + (float) b * 156.0f + 30.0f, 531, 104, 24));
     }
 
-    prevBtn.setBounds (R (338, 20, 28, 30));
-    presetCombo.setBounds (R (370, 20, 220, 30));
-    nextBtn.setBounds (R (594, 20, 28, 30));
-    saveBtn.setBounds (R (626, 20, 32, 30));
-    abA.setBounds (R (680, 20, 32, 30));
-    abB.setBounds (R (716, 20, 32, 30));
-    abCopy.setBounds (R (752, 20, 54, 30));
-    undoBtn.setBounds (R (826, 20, 32, 30));
-    redoBtn.setBounds (R (862, 20, 32, 30));
+    prevBtn.setBounds (R (314, 20, 28, 30));
+    presetCombo.setBounds (R (346, 20, 220, 30));
+    nextBtn.setBounds (R (570, 20, 28, 30));
+    saveBtn.setBounds (R (602, 20, 32, 30));
+    abA.setBounds (R (656, 20, 32, 30));
+    abB.setBounds (R (692, 20, 32, 30));
+    abCopy.setBounds (R (728, 20, 54, 30));
+    undoBtn.setBounds (R (802, 20, 32, 30));
+    redoBtn.setBounds (R (838, 20, 32, 30));
 }
 
 void SatEqCompLAudioProcessorEditor::timerCallback()
