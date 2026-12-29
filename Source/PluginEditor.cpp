@@ -1456,22 +1456,32 @@ void ModeSelector::paint (juce::Graphics& g)
     g.setColour (borderColour);
     g.drawRoundedRectangle (r, 5.0f, 1.0f);
 
-    const float fs = juce::jlimit (8.0f, 16.0f, (float) getHeight() * 0.58f);
+    auto textWidth = [] (const juce::String& t, float size)
+    {
+        juce::GlyphArrangement ga;
+        ga.addLineOfText (juce::Font (juce::FontOptions (size, juce::Font::bold)), t, 0.0f, 0.0f);
+        return ga.getBoundingBox (0, -1, true).getWidth();
+    };
+
+    float fs = juce::jlimit (7.0f, 14.0f, (float) getHeight() * 0.6f);
+    while (fs > 6.0f && textWidth (a, fs) + textWidth (b, fs) + fs * 1.0f > r.getWidth() - 6.0f)
+        fs -= 0.5f;
+
     g.setFont (juce::FontOptions (fs, juce::Font::bold));
 
-    const float sepW = fs * 0.9f;
-    const float half = (r.getWidth() - sepW) * 0.5f;
-    auto left  = juce::Rectangle<float> (r.getX(), r.getY(), half, r.getHeight());
-    auto right = juce::Rectangle<float> (r.getX() + half + sepW, r.getY(), half, r.getHeight());
-    auto mid   = juce::Rectangle<float> (r.getX() + half, r.getY(), sepW, r.getHeight());
+    const float wa = textWidth (a, fs), wb = textWidth (b, fs), sepW = fs * 1.0f;
+    const float x0 = r.getCentreX() - (wa + sepW + wb) * 0.5f;
+    auto left  = juce::Rectangle<float> (x0, r.getY(), wa + 1.0f, r.getHeight());
+    auto mid   = juce::Rectangle<float> (x0 + wa, r.getY(), sepW, r.getHeight());
+    auto right = juce::Rectangle<float> (x0 + wa + sepW, r.getY(), wb + 1.0f, r.getHeight());
 
     const juce::Colour hot (0xffffb067), cold (0xff8e9096);
     g.setColour (second ? cold : hot);
-    g.drawText (a, left, juce::Justification::centredRight);
+    g.drawText (a, left, juce::Justification::centredLeft, false);
     g.setColour (cold);
-    g.drawText ("/", mid, juce::Justification::centred);
+    g.drawText ("/", mid, juce::Justification::centred, false);
     g.setColour (second ? hot : cold);
-    g.drawText (b, right, juce::Justification::centredLeft);
+    g.drawText (b, right, juce::Justification::centredLeft, false);
 }
 
 void KnobControl::setup (juce::Component& parent, juce::AudioProcessorValueTreeState& apvts,
@@ -1954,7 +1964,7 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
 
 
     drawPanel (g, R (27, 72, 175, 438), "LIMITER", true);
-    drawPanel (g, R (532, 332, 465, 178), "MULTIBAND SATURATOR", true);
+    drawPanel (g, R (502, 332, 495, 178), "MULTIBAND SATURATOR", true);
 
     {
         const juce::Colour gold (0xffe3b25c);
@@ -1963,25 +1973,25 @@ void SatEqCompLAudioProcessorEditor::paint (juce::Graphics& g)
 
         for (int i = 0; i < 3; ++i)
         {
-            const float left = 536.0f + (float) i * 125.0f;
+            const float left = 506.0f + (float) i * 132.0f;
             g.setColour (gold);
             g.setFont (juce::FontOptions (14.0f * s, juce::Font::bold));
-            g.drawText (titles[i], R (left, 372, 124, 16), juce::Justification::centred);
+            g.drawText (titles[i], R (left, 372, 131, 16), juce::Justification::centred);
             g.setColour (dimColour);
             g.setFont (juce::FontOptions (10.5f * s));
-            g.drawText (xo[i], R (left, 388, 124, 14), juce::Justification::centred);
+            g.drawText (xo[i], R (left, 388, 131, 14), juce::Justification::centred);
 
             g.setColour (borderColour);
-            g.drawVerticalLine (juce::roundToInt ((left + 124.0f) * s), 374.0f * s, 506.0f * s);
+            g.drawVerticalLine (juce::roundToInt ((left + 131.0f) * s), 374.0f * s, 506.0f * s);
         }
 
         g.setColour (dimColour);
         g.setFont (juce::FontOptions (10.5f * s));
-        g.drawText ("Wet", R (916, 428, 36, 12), juce::Justification::centredLeft);
-        g.drawText ("Dry", R (956, 428, 36, 12), juce::Justification::centredRight);
+        g.drawText ("Wet", R (908, 428, 40, 12), juce::Justification::centredLeft);
+        g.drawText ("Dry", R (952, 428, 40, 12), juce::Justification::centredRight);
     }
 
-    auto vp = R (224, 332, 300, 178);
+    auto vp = R (224, 332, 270, 178);
     drawPanel (g, vp, "VECTORSCOPE / WIDTH", true);
 
     auto bar = R (27, 526, 970, 34).toFloat();
@@ -2060,22 +2070,22 @@ void SatEqCompLAudioProcessorEditor::resized()
     limRel.setBoundsTop (R (125, 352, 72, 98), s);
     softClipBtn.setBounds (R (60, 466, 110, 28));
 
-    satBypassBtn.setBounds (R (542, 339, 24, 24));
-    msResetBtn.setBounds (R (800, 341, 46, 20));
+    satBypassBtn.setBounds (R (512, 339, 24, 24));
+    msResetBtn.setBounds (R (770, 341, 46, 20));
     for (int b = 0; b < 3; ++b)
     {
-        const float left = 536.0f + (float) b * 125.0f;
-        msDrive[b].setBoundsTop (R (left + 2.0f, 404, 60, 80), s);
-        msLevel[b].setBoundsTop (R (left + 64.0f, 404, 60, 80), s);
-        msSolo[b].setBounds (R (left + 4.0f, 486, 52, 20));
-        msMode[b].setBounds (R (left + 60.0f, 486, 62, 20));
+        const float left = 506.0f + (float) b * 132.0f;
+        msDrive[b].setBoundsTop (R (left + 2.0f, 404, 62, 80), s);
+        msLevel[b].setBoundsTop (R (left + 67.0f, 404, 62, 80), s);
+        msSolo[b].setBounds (R (left + 3.0f, 486, 46, 20));
+        msMode[b].setBounds (R (left + 53.0f, 486, 76, 20));
     }
-    msMix.setBoundsTop (R (918, 372, 74, 56), s);
-    msTrim.setBoundsTop (R (918, 446, 74, 60), s);
+    msMix.setBoundsTop (R (906, 372, 86, 56), s);
+    msTrim.setBoundsTop (R (906, 446, 86, 60), s);
 
-    vectorView.setBounds (R (231, 375, 132, 122));
-    widthCtl.label.setBounds (R (368, 372, 152, 16));
-    widthCtl.slider.setBounds (R (368, 372, 152, 134));
+    vectorView.setBounds (R (231, 377, 124, 114));
+    widthCtl.label.setBounds (R (360, 372, 130, 16));
+    widthCtl.slider.setBounds (R (360, 372, 130, 134));
 
     bypassAllBtn.setBounds (R (40, 531, 140, 24));
     widthBypassBtn.setBounds (R (234, 339, 24, 24));
